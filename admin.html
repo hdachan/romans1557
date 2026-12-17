@@ -31,6 +31,7 @@ textarea{min-height:92px;resize:vertical}
 .cell img{width:100%;height:100%;object-fit:cover;display:block}
 .cell .tools{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;background:#1c1a18b0}
 .cell .tools button,.cell .tools a{border:0;background:none;color:#fff;min-width:34px;min-height:34px;font-size:14px;text-decoration:none;display:grid;place-items:center}
+#zipBox{margin-top:20px}#zipBtns{display:flex;flex-wrap:wrap;gap:8px}
 .bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fffefbf5;border-top:1px solid var(--line);padding:12px 22px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
 .bar p{flex:1;margin:0;font-size:12px;color:var(--muted)}.err{color:var(--rose)!important}
 </style></head>
@@ -81,6 +82,7 @@ textarea{min-height:92px;resize:vertical}
 
   <section><h2>하객이 보낸 사진</h2>
     <p class="hint" id="snapMsg"></p><div class="grid" id="snaps"></div><button type="button" class="btn" id="snapMore" hidden>더 보기</button>
+    <div id="zipBox" hidden><label>한 번에 받기 (ZIP)</label><p class="hint">100장씩 나눠 받습니다. 받는 동안 이 화면을 닫지 마세요.</p><div id="zipBtns"></div><p class="hint" id="zipMsg" role="status"></p></div>
   </section>
 
   <div class="bar"><p id="status" role="status"></p><a class="btn" href="index.html" target="_blank" rel="noopener">청첩장 보기</a><button class="btn primary" id="save">저장</button></div>
@@ -229,7 +231,7 @@ async function fileSnaps(){
   const thumbs=await sign('guest-snap-thumbs',page.map(f=>f.name)),full=await sign('guest-snaps',page.map(f=>f.name).filter(n=>!thumbs[n]));
   for(const f of page)snapCell(thumbs[f.name]||full[f.name]||'',`guest-${f.created_at.slice(0,10)}-${f.name.slice(0,8)}.jpg`,
     ()=>api('/storage/v1/object/authenticated/guest-snaps/'+f.name,{},true),
-    async()=>{await api('/storage/v1/object/guest-snaps/'+f.name,{method:'DELETE'});await api('/storage/v1/object/guest-snap-thumbs/'+f.name,{method:'DELETE'}).catch(()=>{});},'file');
+    async()=>{await api('/storage/v1/object/guest-snaps/'+f.name,{method:'DELETE'});await api('/storage/v1/object/guest-snap-thumbs/'+f.name,{method:'DELETE'}).catch(()=>{});loadZip();},'file');
   snapAt.file+=page.length;return rows.length>12;
 }
 // 예전에 DB에 글자로 저장된 사진
@@ -248,12 +250,67 @@ async function loadSnaps(reset){
     $('snapMore').hidden=!more;$('snapMsg').textContent=snapAt.file+snapAt.old?'↓ 저장, × 삭제':'아직 받은 사진이 없습니다.';
   }catch(e){$('snapMsg').textContent=e.message;}finally{$('snapMore').disabled=false;}
 }
+// 하객 사진을 ZIP으로 묶어 받기. JPG는 이미 압축되어 있어 그대로 담기만 함.
+const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0;});
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function makeZip(files){
+  const parts=[],central=[];let offset=0,centralSize=0;
+  for(const f of files){
+    const name=new TextEncoder().encode(f.name),d=f.date;
+    const time=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,day=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate();
+    // 버전, 플래그, 압축 없음, 시각, 날짜, CRC, 크기 두 번, 이름 길이, 추가 길이
+    const common=v=>{const b=new DataView(new ArrayBuffer(26));b.setUint16(0,v,true);b.setUint16(6,time,true);b.setUint16(8,day,true);b.setUint32(10,f.crc,true);b.setUint32(14,f.size,true);b.setUint32(18,f.size,true);b.setUint16(22,name.length,true);return b.buffer;};
+    parts.push(new Uint8Array([80,75,3,4]),common(20),name,f.blob);
+    const tail=new DataView(new ArrayBuffer(14));tail.setUint32(10,offset,true);
+    central.push(new Uint8Array([80,75,1,2,20,0]),common(20),tail.buffer,name);
+    offset+=30+name.length+f.size;centralSize+=46+name.length;
+  }
+  const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,centralSize,true);end.setUint32(16,offset,true);
+  return new Blob([...parts,...central,end.buffer],{type:'application/zip'});
+}
+function drawZip(list){
+  $('zipBox').hidden=!list.length;$('zipBtns').replaceChildren();
+  for(let from=0;from<list.length;from+=100){
+    const part=list.slice(from,from+100),mb=part.reduce((n,f)=>n+(f.metadata?.size||0),0)/1048576;
+    const b=document.createElement('button');b.type='button';b.className='btn';
+    b.textContent=`${from+1}~${from+part.length}번째`+(mb?` (${Math.max(1,Math.round(mb))}MB)`:'');
+    b.onclick=()=>downloadZip(part,from);$('zipBtns').append(b);
+  }
+}
+async function downloadZip(part,from){
+  const buttons=[...$('zipBtns').children],files=[];let next=0,done=0,failed=0;
+  buttons.forEach(b=>b.disabled=true);
+  const show=()=>$('zipMsg').textContent=`받는 중… ${done} / ${part.length}`;show();
+  const worker=async()=>{
+    while(next<part.length){
+      const i=next++,f=part[i];
+      for(let attempt=0;;attempt++){
+        try{
+          const blob=await api('/storage/v1/object/authenticated/guest-snaps/'+f.name,{},true);
+          files[i]={name:`${String(from+i+1).padStart(3,'0')}-${f.created_at.slice(0,10)}-${f.name.slice(0,8)}.jpg`,date:new Date(f.created_at),blob,size:blob.size,crc:crc32(new Uint8Array(await blob.arrayBuffer()))};break;
+        }catch{if(!session||attempt===2){failed++;break;}}
+      }
+      done++;show();
+    }
+  };
+  await Promise.all(Array.from({length:4},worker));
+  const ok=files.filter(Boolean);
+  if(ok.length){
+    const url=URL.createObjectURL(makeZip(ok)),a=document.createElement('a');a.href=url;a.download=`guest-photos-${from+1}-${from+part.length}.zip`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+  $('zipMsg').textContent=failed?`${ok.length}장을 ZIP에 담았고 ${failed}장은 받지 못했습니다. 다시 시도해 주세요.`:`${ok.length}장을 ZIP으로 받았습니다.`;
+  buttons.forEach(b=>b.disabled=false);
+}
+// 오래된 순이라 사진이 더 들어와도 앞 묶음은 그대로 유지됨
+async function loadZip(){
+  try{drawZip(await post('/storage/v1/object/list/guest-snaps',{prefix:'',limit:1000,offset:0,sortBy:{column:'created_at',order:'asc'}}));}catch(e){$('zipMsg').textContent=e.message;}
+}
 $('snapMore').onclick=()=>loadSnaps(false);
 
 async function open(){
   if(!await rpc('wedding_is_admin'))return showLogin('관리자로 등록되지 않은 계정입니다. supabase.sql의 관리자 등록을 확인해 주세요.');
   fill(await rpc('wedding_site_get'));
-  $('login').hidden=true;$('form').hidden=$('logout').hidden=false;status('');loadSnaps(true);
+  $('login').hidden=true;$('form').hidden=$('logout').hidden=false;status('');loadSnaps(true);loadZip();
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();$('loginBtn').disabled=true;$('loginMsg').textContent='';
