@@ -1,0 +1,7 @@
+// Supabase > Project Settings > API Keys 에서 복사해 넣으세요.
+// 공개 키(sb_publishable_...)만 넣습니다. 비밀 키(sb_secret_...)는 절대 넣지 마세요.
+window.WEDDING_DB = {
+  url: 'https://cbpyiknnmcozkiopryxq.supabase.co',  
+  key: 'sb_publishable_d7llyCSCqTcANuHnlxdcnA__bSmi1oW', 
+  adminEmail: 'admin@example.com',  // 관리자 계정 아이디(화면에는 안 보임). 비밀번호는 여기에 적지 마세요.
+};

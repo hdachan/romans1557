@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>청첩장 관리</title>
+<style>
+:root{--paper:#f8f7f4;--ink:#292825;--muted:#77736f;--line:#dedbd6;--rose:#963f48;--serif:'Noto Serif KR','Batang',Georgia,serif;--sans:'Pretendard','Noto Sans KR','Malgun Gothic',sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#e7e5e0;color:var(--ink);font:14px/1.7 var(--sans);word-break:keep-all}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.wrap{max-width:560px;min-height:100vh;margin:auto;background:var(--paper);padding:34px 22px 120px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font:500 22px var(--serif);margin:0}h2{font:500 17px var(--serif);margin:0 0 4px}
+section{border-top:1px solid var(--line);padding:26px 0 22px;margin-top:22px}
+label{display:block;font-size:12px;font-weight:600;margin:14px 0 5px}
+.hint{font-size:12px;color:var(--muted);margin:4px 0}
+input:not([type=file]),textarea,select{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:16px}
+textarea{min-height:92px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{border:1px solid #cbc6be;border-radius:40px;background:transparent;min-height:40px;padding:8px 18px;font-size:13px;text-decoration:none;color:inherit;display:inline-flex;align-items:center;justify-content:center}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.acc{display:grid;grid-template-columns:1fr 1fr 40px;gap:7px;padding:10px 0;border-bottom:1px solid var(--line)}
+.acc .num{grid-column:1/3}.acc .x{grid-column:3;grid-row:1/3;align-self:center}
+.x{border:0;background:none;font-size:22px;line-height:1;width:40px;height:40px;color:var(--muted)}
+.add{margin-top:12px}
+.hero{width:100%;max-height:300px;object-fit:contain;background:#eceae5;display:block;border-radius:6px;margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.cell{position:relative;aspect-ratio:1;background:#e2ded7;border-radius:5px;overflow:hidden}
+.cell img{width:100%;height:100%;object-fit:cover;display:block}
+.cell .tools{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;background:#1c1a18b0}
+.cell .tools button,.cell .tools a{border:0;background:none;color:#fff;min-width:34px;min-height:34px;font-size:14px;text-decoration:none;display:grid;place-items:center}
+.bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fffefbf5;border-top:1px solid var(--line);padding:12px 22px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
+.bar p{flex:1;margin:0;font-size:12px;color:var(--muted)}.err{color:var(--rose)!important}
+</style></head>
+<body>
+<main class="wrap">
+<header><h1>청첩장 관리</h1><button class="btn" id="logout" hidden>로그아웃</button></header>
+
+<form id="login" hidden>
+  <p class="hint">비밀번호를 입력해 주세요.</p>
+  <label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
+  <p class="hint err" id="loginMsg" role="alert"></p>
+  <button class="btn primary" id="loginBtn">로그인</button>
+</form>
+<p id="setup" hidden>supabase-config.js에 Supabase 주소와 공개 키를 먼저 넣어 주세요.</p>
+
+<form id="form" hidden>
+  <section><h2>예식 정보</h2>
+    <div class="two"><div><label for="groom">신랑 이름</label><input id="groom" required maxlength="20"></div><div><label for="bride">신부 이름</label><input id="bride" required maxlength="20"></div></div>
+    <label for="date">예식 날짜와 시간</label><input id="date" type="datetime-local" required>
+    <label for="venue">예식장 / 홀</label><input id="venue" required>
+    <label for="address">주소</label><input id="address" required>
+    <label for="message">초대 문구</label><textarea id="message" style="min-height:170px"></textarea>
+    <label for="theme">디자인</label><select id="theme"><option value="film">흑백 필름</option><option value="letter">버건디 편지</option></select>
+  </section>
+
+  <section><h2>신랑 측</h2>
+    <label for="groomParents">부모님 표기</label><input id="groomParents" placeholder="홍길동 · 김영희의 아들">
+    <label for="groomPhone">신랑 연락처</label><input id="groomPhone" type="tel" placeholder="비워 두면 표시되지 않습니다">
+    <label>계좌번호</label><div id="groomAccounts"></div><button type="button" class="btn add" data-add="groomAccounts">＋ 계좌 추가</button>
+  </section>
+
+  <section><h2>신부 측</h2>
+    <label for="brideParents">부모님 표기</label><input id="brideParents" placeholder="홍길동 · 김영희의 딸">
+    <label for="bridePhone">신부 연락처</label><input id="bridePhone" type="tel" placeholder="비워 두면 표시되지 않습니다">
+    <label>계좌번호</label><div id="brideAccounts"></div><button type="button" class="btn add" data-add="brideAccounts">＋ 계좌 추가</button>
+  </section>
+
+  <section><h2>오시는 길</h2>
+    <label for="transit">대중교통 안내</label><textarea id="transit" placeholder="비워 두면 표시되지 않습니다"></textarea>
+    <label for="parking">주차 안내</label><textarea id="parking" placeholder="비워 두면 표시되지 않습니다"></textarea>
+  </section>
+
+  <section><h2>사진</h2>
+    <label for="heroFile">대표 사진</label><img class="hero" id="heroImg" alt="현재 대표 사진" hidden><p class="hint" id="heroHint">아직 바꾸지 않아 기본 대표 사진이 표시됩니다.</p><input id="heroFile" type="file" accept="image/*">
+    <label for="photoFiles">갤러리 사진 (최대 12장)</label><div class="grid" id="photos"></div><input id="photoFiles" type="file" accept="image/*" multiple>
+    <p class="hint">사진을 고른 뒤 아래 저장을 눌러야 청첩장에 반영됩니다.</p>
+  </section>
+
+  <section><h2>하객이 보낸 사진</h2>
+    <p class="hint" id="snapMsg"></p><div class="grid" id="snaps"></div><button type="button" class="btn" id="snapMore" hidden>더 보기</button>
+  </section>
+
+  <div class="bar"><p id="status" role="status"></p><a class="btn" href="./" target="_blank" rel="noopener">청첩장 보기</a><button class="btn primary" id="save">저장</button></div>
+</form>
+</main>
+<script src="supabase-config.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window.WEDDING_DB?.key||'').trim(),email:(window.WEDDING_DB?.adminEmail||'admin@example.com').trim()};
+const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','parking'];
+const ACC=['groomAccounts','brideAccounts'];
+const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
+let saved={},hero='',photos=[],session=null,busy=0,snapOffset=0;
+try{session=JSON.parse(sessionStorage.getItem('wedding-admin'))}catch{}
+
+function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('err',error);}
+function setSession(s){session=s&&{access:s.access_token,refresh:s.refresh_token,until:Date.now()+(s.expires_in-60)*1000};if(session)sessionStorage.setItem('wedding-admin',JSON.stringify(session));else sessionStorage.removeItem('wedding-admin');}
+function showLogin(msg=''){setSession(null);$('form').hidden=$('logout').hidden=true;$('login').hidden=false;$('loginMsg').textContent=msg;}
+
+async function auth(grant,body){
+  const r=await fetch(DB.url+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:DB.key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){const e=Error(r.status===400?'비밀번호가 맞지 않습니다.':r.status===429?'시도가 너무 많습니다. 잠시 후 다시 해 주세요.':`로그인 서버 오류 (${r.status})`);e.status=r.status;throw e;}
+  setSession(await r.json());
+}
+let refreshing=null;
+async function api(path,options={}){
+  if(Date.now()>session.until){
+    refreshing??=auth('refresh_token',{refresh_token:session.refresh}).finally(()=>refreshing=null);
+    try{await refreshing}catch(e){if(e.status)showLogin('로그인이 만료되었습니다. 다시 로그인해 주세요.');throw Error('로그인을 확인해 주세요.');}
+  }
+  const r=await fetch(DB.url+path,{...options,headers:{apikey:DB.key,Authorization:'Bearer '+session.access,...options.headers}});
+  if(!r.ok){
+    if(r.status===401){showLogin('다시 로그인해 주세요.');throw Error('로그인이 필요합니다.');}
+    throw Error(r.status===403?'관리자로 등록되지 않은 계정입니다.':`요청에 실패했습니다. (${r.status})`);
+  }
+  const raw=await r.text();return raw?JSON.parse(raw):null;
+}
+const rpc=(name,args={})=>api('/rest/v1/rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
+
+function accountRow(key,a={name:'',bank:'',number:''}){
+  const row=document.createElement('div');row.className='acc';
+  for(const [k,ph] of [['name','예금주 (예: 아버지 홍길동)'],['bank','은행'],['number','계좌번호']]){
+    const i=document.createElement('input');i.value=a[k];i.placeholder=ph;i.dataset.k=k;i.setAttribute('aria-label',ph);
+    if(k==='number'){i.className='num';i.inputMode='text';}row.append(i);
+  }
+  const x=document.createElement('button');x.type='button';x.className='x';x.textContent='×';x.setAttribute('aria-label','계좌 삭제');x.onclick=()=>row.remove();row.append(x);
+  $(key).append(row);
+}
+function readAccounts(key){
+  const out=[];
+  for(const row of $(key).children){
+    const a={};row.querySelectorAll('input').forEach(i=>a[i.dataset.k]=i.value.trim());
+    if(!a.bank&&!a.number)continue;
+    if(!a.name||!a.bank||!a.number){row.querySelector('input').focus();throw Error('계좌는 예금주, 은행, 계좌번호를 모두 입력해 주세요.');}
+    out.push(a);
+  }
+  if(out.length>12)throw Error('계좌는 한쪽에 12개까지 넣을 수 있습니다.');
+  return out;
+}
+function toolButton(text,label,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=fn;return b;}
+function cell(src,...tools){const d=document.createElement('div'),i=document.createElement('img'),t=document.createElement('div');d.className='cell';i.src=src;i.alt='';t.className='tools';t.append(...tools);d.append(i,t);return d;}
+function drawPhotos(){
+  $('heroImg').hidden=!hero;$('heroHint').hidden=!!hero;if(hero)$('heroImg').src=hero;
+  const swap=(i,j)=>{if(j<0||j>=photos.length)return;[photos[i],photos[j]]=[photos[j],photos[i]];drawPhotos();};
+  $('photos').replaceChildren(...photos.map((p,i)=>cell(p,toolButton('◀','앞으로',()=>swap(i,i-1)),toolButton('×','사진 빼기',()=>{photos.splice(i,1);drawPhotos();}),toolButton('▶','뒤로',()=>swap(i,i+1)))));
+}
+function fill(data){
+  saved=data;
+  for(const k of TEXT)$(k).value=data[k]??'';
+  for(const k of ACC){
+    $(k).replaceChildren();
+    if(data[k]?.length)data[k].forEach(a=>accountRow(k,a));
+    else for(const name of k==='groomAccounts'?['신랑 '+data.groom,'아버지 ','어머니 ']:['신부 '+data.bride,'아버지 ','어머니 '])accountRow(k,{name,bank:'',number:''});
+  }
+  hero=data.hero||'';photos=[...(data.photos||[])];drawPhotos();
+}
+
+async function upload(file){
+  const url=URL.createObjectURL(file),im=new Image();
+  try{
+    await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Error('읽을 수 없는 사진입니다. JPG나 PNG로 선택해 주세요.'));im.src=url;});
+    const s=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+    const name=crypto.randomUUID()+'.jpg';
+    await api('/storage/v1/object/wedding/'+name,{method:'POST',headers:{'Content-Type':'image/jpeg','cache-control':'max-age=31536000'},body:blob});
+    return PUBLIC+name;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function work(text,fn){
+  busy++;$('save').disabled=true;status(text);
+  try{await fn();}catch(e){status(e.message,true);}finally{if(!--busy)$('save').disabled=false;}
+}
+$('heroFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{hero=await upload(f);drawPhotos();status('대표 사진을 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
+$('photoFiles').onchange=e=>{
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  work('사진을 올리는 중…',async()=>{
+    const room=12-photos.length;if(files.length>room)throw Error(`갤러리는 12장까지입니다. ${Math.max(0,room)}장 더 넣을 수 있습니다.`);
+    for(let i=0;i<files.length;i++){status(`사진을 올리는 중… (${i+1}/${files.length})`);photos.push(await upload(files[i]));drawPhotos();}
+    status('사진을 올렸습니다. 저장을 눌러 주세요.');
+  });
+};
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>accountRow(b.dataset.add));
+
+$('form').onsubmit=e=>{
+  e.preventDefault();if(busy)return;
+  work('저장하는 중…',async()=>{
+    const now={hero,photos};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of ACC)now[k]=readAccounts(k);
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    // jsonb는 키 순서를 보장하지 않으므로 계좌는 값만 뽑아 비교
+    const norm=(k,v)=>ACC.includes(k)?(v||[]).map(a=>[a.name,a.bank,a.number]):v;
+    const patch=Object.fromEntries(Object.entries(now).filter(([k,v])=>!same(norm(k,v),norm(k,saved[k]))));
+    if(!Object.keys(patch).length)return status('바뀐 내용이 없습니다.');
+    const before=[saved.hero,...(saved.photos||[])];
+    fill(await rpc('wedding_site_save',{p_patch:patch}));
+    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&!photos.includes(u));
+    await Promise.allSettled(gone.map(u=>api('/storage/v1/object/wedding/'+u.slice(PUBLIC.length),{method:'DELETE'})));
+    status('저장했습니다. 청첩장에 바로 반영됩니다.');
+  });
+};
+
+async function loadSnaps(reset){
+  if(reset){snapOffset=0;$('snaps').replaceChildren();}
+  try{
+    const rows=await rpc('wedding_admin_snaps',{p_offset:snapOffset}),page=rows.slice(0,12);snapOffset+=page.length;
+    for(const s of page){
+      const save=document.createElement('a');save.href=s.photo;save.download=`guest-${s.created_at.slice(0,10)}-${s.id.slice(0,8)}.jpg`;save.textContent='↓';save.setAttribute('aria-label','사진 저장');
+      const c=cell(s.photo,save,toolButton('×','사진 삭제',async()=>{if(!confirm('이 사진을 완전히 삭제할까요? 되돌릴 수 없습니다.'))return;try{await rpc('wedding_admin_snap_delete',{p_id:s.id});c.remove();snapOffset--;}catch(e){status(e.message,true);}}));
+      $('snaps').append(c);
+    }
+    $('snapMore').hidden=rows.length<=12;$('snapMsg').textContent=snapOffset?'↓ 저장, × 삭제':'아직 받은 사진이 없습니다.';
+  }catch(e){$('snapMsg').textContent=e.message;}
+}
+$('snapMore').onclick=()=>loadSnaps(false);
+
+async function open(){
+  if(!await rpc('wedding_is_admin'))return showLogin('관리자로 등록되지 않은 계정입니다. supabase.sql의 관리자 등록을 확인해 주세요.');
+  fill(await rpc('wedding_site_get'));
+  $('login').hidden=true;$('form').hidden=$('logout').hidden=false;status('');loadSnaps(true);
+}
+$('login').onsubmit=async e=>{
+  e.preventDefault();$('loginBtn').disabled=true;$('loginMsg').textContent='';
+  try{await auth('password',{email:DB.email,password:$('password').value});$('password').value='';await open();}
+  catch(err){$('loginMsg').textContent=err.message;}finally{$('loginBtn').disabled=false;}
+};
+$('logout').onclick=()=>{if(session)api('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});showLogin();};
+
+if(!DB.url||!DB.key)$('setup').hidden=false;
+else if(session)open().catch(e=>showLogin(e.message));
+else showLogin();
+</script>
+</body></html>
