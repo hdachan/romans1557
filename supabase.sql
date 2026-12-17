@@ -54,21 +54,8 @@ begin
 end;
 $$;
 
--- 하객 사진: 저장만 가능하고 공개 조회 함수는 없음 (최대 800장)
-create or replace function public.wedding_private_snap_add(p_name text, p_caption text, p_photo text)
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  if p_photo is null or char_length(p_photo) > 450000
-     or p_photo !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' then
-    raise exception 'invalid photo';
-  end if;
-  if (select count(*) from public.wedding_snaps) >= 800 then
-    raise exception 'photo limit reached';
-  end if;
-  insert into public.wedding_snaps (name, caption, photo)
-  values (left(coalesce(p_name, ''), 24), left(coalesce(p_caption, ''), 300), p_photo);
-end;
-$$;
+-- 예전 방식(DB에 글자로 저장)의 전송 함수는 제거. 이미 받은 사진은 wedding_snaps에 그대로 남아 admin에서 보입니다.
+drop function if exists public.wedding_private_snap_add(text, text, text);
 
 create or replace function public.wedding_like_get(p_visitor uuid)
 returns json language sql stable security definer set search_path = '' as $$
@@ -93,7 +80,6 @@ grant execute on function
   public.wedding_private_ready(),
   public.wedding_messages_list(int),
   public.wedding_message_add(text, text),
-  public.wedding_private_snap_add(text, text, text),
   public.wedding_like_get(uuid),
   public.wedding_like_set(uuid, boolean)
 to anon, authenticated;
@@ -248,6 +234,37 @@ create policy "wedding admin insert" on storage.objects for insert to authentica
   with check (bucket_id = 'wedding' and (select public.wedding_is_admin()));
 create policy "wedding admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'wedding' and (select public.wedding_is_admin()));
+
+-- ───────────── 하객 사진 저장소 (비공개: 하객은 올리기만, 보기·삭제는 관리자만) ─────────────
+-- guest-snaps: 사진 한 장 최대 2MB / guest-snap-thumbs: 목록용 작은 미리보기 / 각각 최대 450장
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('guest-snaps', 'guest-snaps', false, 2097152, array['image/jpeg']),
+  ('guest-snap-thumbs', 'guest-snap-thumbs', false, 102400, array['image/jpeg'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function public.wedding_snap_has_room(p_bucket text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select count(*) < 450 from storage.objects o where o.bucket_id = p_bucket;
+$$;
+grant execute on function public.wedding_snap_has_room(text) to anon, authenticated;
+
+drop policy if exists "guest snap insert" on storage.objects;
+drop policy if exists "guest snap admin select" on storage.objects;
+drop policy if exists "guest snap admin delete" on storage.objects;
+create policy "guest snap insert" on storage.objects for insert to anon, authenticated
+  with check (
+    bucket_id in ('guest-snaps', 'guest-snap-thumbs')
+    and name ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[.]jpg$'
+    and public.wedding_snap_has_room(bucket_id)
+  );
+create policy "guest snap admin select" on storage.objects for select to authenticated
+  using (bucket_id in ('guest-snaps', 'guest-snap-thumbs') and (select public.wedding_is_admin()));
+create policy "guest snap admin delete" on storage.objects for delete to authenticated
+  using (bucket_id in ('guest-snaps', 'guest-snap-thumbs') and (select public.wedding_is_admin()));
 
 -- ───────────── 관리자 등록 (supabase-config.js의 adminEmail과 같아야 함) ─────────────
 

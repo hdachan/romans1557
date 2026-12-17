@@ -141,16 +141,41 @@ function guestVisitor(){const key=guestPrefix()+'visitor';let id=guestStoreGet(k
 function guestRead(key,fallback){try{return JSON.parse(guestStoreGet(guestPrefix()+key))??fallback}catch{return fallback}}
 function guestWrite(key,v){if(!guestStoreSet(guestPrefix()+key,JSON.stringify(v)))throw Error('브라우저 저장공간이 부족하거나 차단되었습니다.')}
 async function guestRPC(name,args){const mode=guestMode();if(mode==='disabled')throw Error('공유 저장소가 아직 연결되지 않았습니다.');if(mode==='remote'){const headers={'apikey':cfg.dbKey,'Content-Type':'application/json'};const res=await fetch(cfg.dbUrl+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(args),signal:AbortSignal.timeout?AbortSignal.timeout(20000):undefined});if(!res.ok)throw Error('공유 저장소 연결 또는 저장에 실패했습니다. ('+res.status+')');const raw=await res.text();return raw?JSON.parse(raw):null}
- if(name==='wedding_private_snap_add')return null;const kind='messages';if(name.endsWith('_list'))return guestRead(kind,[]).slice(args.p_offset,args.p_offset+(kind==='messages'?11:7));if(name==='wedding_message_add'){const items=guestRead(kind,[]);const item={id:guestUUID(),name:args.p_name,created_at:new Date().toISOString()};if(kind==='messages')item.message=args.p_message;else{item.caption=args.p_caption;item.photo=args.p_photo}guestWrite(kind,[item,...items]);return null}if(name==='wedding_like_set'){const liked=!!args.p_liked;guestWrite('like',{count:liked?1:0,liked})}return guestRead('like',{count:0,liked:false});}
+ const kind='messages';if(name.endsWith('_list'))return guestRead(kind,[]).slice(args.p_offset,args.p_offset+(kind==='messages'?11:7));if(name==='wedding_message_add'){const items=guestRead(kind,[]);const item={id:guestUUID(),name:args.p_name,created_at:new Date().toISOString()};if(kind==='messages')item.message=args.p_message;else{item.caption=args.p_caption;item.photo=args.p_photo}guestWrite(kind,[item,...items]);return null}if(name==='wedding_like_set'){const liked=!!args.p_liked;guestWrite('like',{count:liked?1:0,liked})}return guestRead('like',{count:0,liked:false});}
 function guestText(tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el}
 function guestDate(s){const d=new Date(s);return Number.isNaN(+d)?'':new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',timeZone:'Asia/Seoul'}).format(d)}
-function validSnap(s){return typeof s==='string'&&s.length<=450000&&/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(s)}
 async function loadGuests(kind,append=false){const v=guestVersion,list=$('guestList'),more=$('guestMore'),status=$('guestStatus'),size=10;if(!append){guestOffsets.messages=0;list.replaceChildren()}more.disabled=true;try{const rows=await guestRPC('wedding_messages_list',{p_offset:guestOffsets.messages});if(v!==guestVersion)return;for(const item of rows.slice(0,size)){const el=guestText('article','','guest-entry'),head=document.createElement('header');head.append(guestText('b',item.name),guestText('time',guestDate(item.created_at)));el.append(head,guestText('p',item.message));list.append(el)}if(!list.children.length)list.append(guestText('p','첫 번째 축하 메시지를 남겨주세요.','guest-empty'));guestOffsets.messages+=Math.min(rows.length,size);more.hidden=rows.length<=size;status.textContent='';}catch(e){if(v===guestVersion)status.textContent=e.message;}finally{if(v===guestVersion)more.disabled=false}}
 function paintLike(){const b=$('loveButton');b.setAttribute('aria-pressed',String(guestLike.liked));b.setAttribute('aria-label',guestLike.liked?'좋아요 취소':'좋아요');set('loveCount',String(guestLike.count));}
 async function guestInit(){const v=++guestVersion,mode=guestMode();set('guestMode',mode==='local'?'체험 모드 · 이 브라우저에만 저장되며 하객에게 공유되지 않습니다.':mode==='disabled'?'공유 저장소 미연결 · 방명록, 사진, 좋아요를 사용하려면 연결 설정이 필요합니다.':'');set('loveMode',mode==='local'?'체험 모드 · 이 브라우저에서만 반영':mode==='disabled'?'공유 저장소 미연결':'');for(const id of ['guestSubmit','snapSubmit','loveButton'])$(id).disabled=mode==='disabled';$('guestList').replaceChildren();$('guestMore').hidden=true;set('snapStatus',mode==='local'?'체험 모드 · 사진은 전송하거나 보관하지 않습니다.':mode==='disabled'?'공유 저장소 미연결':'');guestLike={count:0,liked:false};paintLike();if(mode==='disabled')return;loadGuests('messages');try{const state=await guestRPC('wedding_like_get',{p_visitor:guestVisitor()});if(v===guestVersion){guestLike=state;paintLike()}}catch(e){if(v===guestVersion)set('loveMode',e.message)}}
 $('guestMore').onclick=()=>loadGuests('messages',true);
 $('guestForm').onsubmit=async e=>{e.preventDefault();const name=$('guestName').value.trim(),message=$('guestMessage').value.trim();if(!name||!message)return set('guestStatus','이름과 메시지를 입력해 주세요.');$('guestSubmit').disabled=true;try{await guestRPC('wedding_message_add',{p_name:name,p_message:message});$('guestMessage').value='';$('guestConsent').checked=false;await loadGuests('messages');notify('축하 메시지를 남겼습니다.')}catch(err){set('guestStatus',err.message)}finally{$('guestSubmit').disabled=guestMode()==='disabled'}};
-async function compressSnap(file){if(file.size>25*1024*1024)throw Error('25MB 이하의 사진을 선택해 주세요.');const im=new Image(),url=URL.createObjectURL(file);try{await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(Error('JPG, PNG, WebP 등 브라우저에서 읽을 수 있는 사진을 선택해 주세요.'));im.src=url});const c=document.createElement('canvas');let edge=1200;for(let n=0;n<7;n++){const scale=Math.min(1,edge/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);for(const q of [.8,.65,.5]){const s=c.toDataURL('image/jpeg',q);if(validSnap(s))return s}edge=Math.round(edge*.75)}throw Error('사진 용량을 줄일 수 없습니다.')}finally{URL.revokeObjectURL(url)}}
+// 하객 휴대폰에서 줄인 뒤 전송: 긴 쪽 2400px · 2MB 이하 + 관리 목록용 미리보기
+async function compressSnap(file){
+  if(file.size>50*1024*1024)throw Error('50MB 이하의 사진을 선택해 주세요.');
+  const im=new Image(),url=URL.createObjectURL(file);
+  try{
+    await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(Error('JPG, PNG, WebP 등 브라우저에서 읽을 수 있는 사진을 선택해 주세요.'));im.src=url});
+    const draw=async(edge,quality,limit)=>{
+      const c=document.createElement('canvas');
+      for(let n=0;n<7;n++){
+        const scale=Math.min(1,edge/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));
+        const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);
+        for(const q of quality){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(b&&b.size<=limit)return b}
+        edge=Math.round(edge*.8);
+      }
+      throw Error('사진 용량을 줄일 수 없습니다.');
+    };
+    return {photo:await draw(2400,[.88,.8,.7],2000000),thumb:await draw(360,[.7,.5],100000)};
+  }finally{URL.revokeObjectURL(url)}
+}
+async function sendSnap(file){
+  const {photo,thumb}=await compressSnap(file);if(guestMode()!=='remote')return;
+  const name=guestUUID()+'.jpg';
+  const put=(bucket,body)=>fetch(cfg.dbUrl+'/storage/v1/object/'+bucket+'/'+name,{method:'POST',headers:{apikey:cfg.dbKey,'Content-Type':'image/jpeg'},body,signal:AbortSignal.timeout?AbortSignal.timeout(90000):undefined});
+  let res;try{res=await put('guest-snaps',photo)}catch{throw Error('인터넷 연결을 확인한 뒤 다시 보내 주세요.')}
+  if(!res.ok){const text=await res.text();throw Error(/row-level security/.test(text)?'사진함이 가득 차서 더 받을 수 없습니다.':'사진을 저장하지 못했습니다. ('+res.status+')')}
+  await put('guest-snap-thumbs',thumb).catch(()=>{});
+}
 $('snapSubmit').onclick=()=>{if(guestMode()!=='disabled')$('snapFile').click()};
 $('snapFile').onchange=async e=>{
  const input=e.target,files=Array.from(input.files),button=$('snapSubmit');input.value='';
@@ -161,7 +186,7 @@ $('snapFile').onchange=async e=>{
  try{
   for(let i=0;i<files.length;i++){
    set('snapStatus',`사진 전송 중… (${i+1}/${files.length})`);
-   try{const photo=await compressSnap(files[i]);await guestRPC('wedding_private_snap_add',{p_name:'하객',p_caption:'',p_photo:photo});sent++;}
+   try{await sendSnap(files[i]);sent++;}
    catch(err){errors.push(`${i+1}번 사진: ${err.message}`);}
   }
   const msg=guestMode()==='local'?`체험 완료 · ${sent}장 처리됨 (실제 저장되지 않음)`: `${sent}장의 사진을 신랑·신부에게 전달했습니다. 감사합니다!`;

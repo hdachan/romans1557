@@ -94,7 +94,7 @@ const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window
 const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','parking'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
-let saved={},hero='',photos=[],session=null,busy=0,snapOffset=0;
+let saved={},hero='',photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
 try{session=JSON.parse(sessionStorage.getItem('wedding-admin'))}catch{}
 
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('err',error);}
@@ -107,7 +107,7 @@ async function auth(grant,body){
   setSession(await r.json());
 }
 let refreshing=null;
-async function api(path,options={}){
+async function api(path,options={},asBlob=false){
   if(Date.now()>session.until){
     refreshing??=auth('refresh_token',{refresh_token:session.refresh}).finally(()=>refreshing=null);
     try{await refreshing}catch(e){if(e.status)showLogin('로그인이 만료되었습니다. 다시 로그인해 주세요.');throw Error('로그인을 확인해 주세요.');}
@@ -117,6 +117,7 @@ async function api(path,options={}){
     if(r.status===401){showLogin('다시 로그인해 주세요.');throw Error('로그인이 필요합니다.');}
     throw Error(r.status===403?'관리자로 등록되지 않은 계정입니다.':`요청에 실패했습니다. (${r.status})`);
   }
+  if(asBlob)return r.blob();
   const raw=await r.text();return raw?JSON.parse(raw):null;
 }
 const rpc=(name,args={})=>api('/rest/v1/rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
@@ -204,17 +205,48 @@ $('form').onsubmit=e=>{
   });
 };
 
+const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const sign=async(bucket,paths)=>{
+  if(!paths.length)return {};
+  const rows=await post('/storage/v1/object/sign/'+bucket,{expiresIn:3600,paths});
+  return Object.fromEntries(rows.filter(r=>r.signedURL).map(r=>[r.path,DB.url+'/storage/v1'+r.signedURL]));
+};
+function snapCell(src,name,getFile,remove,counter){
+  const save=toolButton('↓','사진 저장',async()=>{
+    save.disabled=true;
+    try{const url=URL.createObjectURL(await getFile()),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
+    catch(e){status(e.message,true);}finally{save.disabled=false;}
+  });
+  const c=cell(src,save,toolButton('×','사진 삭제',async()=>{
+    if(!confirm('이 사진을 완전히 삭제할까요? 되돌릴 수 없습니다.'))return;
+    try{await remove();c.remove();snapAt[counter]--;}catch(e){status(e.message,true);}
+  }));
+  $('snaps').append(c);
+}
+// 목록에는 작은 미리보기만 띄우고, ↓를 누를 때만 큰 사진을 받음
+async function fileSnaps(){
+  const rows=await post('/storage/v1/object/list/guest-snaps',{prefix:'',limit:13,offset:snapAt.file,sortBy:{column:'created_at',order:'desc'}}),page=rows.slice(0,12);
+  const thumbs=await sign('guest-snap-thumbs',page.map(f=>f.name)),full=await sign('guest-snaps',page.map(f=>f.name).filter(n=>!thumbs[n]));
+  for(const f of page)snapCell(thumbs[f.name]||full[f.name]||'',`guest-${f.created_at.slice(0,10)}-${f.name.slice(0,8)}.jpg`,
+    ()=>api('/storage/v1/object/authenticated/guest-snaps/'+f.name,{},true),
+    async()=>{await api('/storage/v1/object/guest-snaps/'+f.name,{method:'DELETE'});await api('/storage/v1/object/guest-snap-thumbs/'+f.name,{method:'DELETE'}).catch(()=>{});},'file');
+  snapAt.file+=page.length;return rows.length>12;
+}
+// 예전에 DB에 글자로 저장된 사진
+async function oldSnaps(){
+  const rows=await rpc('wedding_admin_snaps',{p_offset:snapAt.old}),page=rows.slice(0,12);
+  for(const s of page)snapCell(s.photo,`guest-${s.created_at.slice(0,10)}-${s.id.slice(0,8)}.jpg`,async()=>(await fetch(s.photo)).blob(),()=>rpc('wedding_admin_snap_delete',{p_id:s.id}),'old');
+  snapAt.old+=page.length;return rows.length>12;
+}
 async function loadSnaps(reset){
-  if(reset){snapOffset=0;$('snaps').replaceChildren();}
+  if(reset){snapAt={file:0,old:0,fileDone:false};$('snaps').replaceChildren();}
+  $('snapMore').disabled=true;
   try{
-    const rows=await rpc('wedding_admin_snaps',{p_offset:snapOffset}),page=rows.slice(0,12);snapOffset+=page.length;
-    for(const s of page){
-      const save=document.createElement('a');save.href=s.photo;save.download=`guest-${s.created_at.slice(0,10)}-${s.id.slice(0,8)}.jpg`;save.textContent='↓';save.setAttribute('aria-label','사진 저장');
-      const c=cell(s.photo,save,toolButton('×','사진 삭제',async()=>{if(!confirm('이 사진을 완전히 삭제할까요? 되돌릴 수 없습니다.'))return;try{await rpc('wedding_admin_snap_delete',{p_id:s.id});c.remove();snapOffset--;}catch(e){status(e.message,true);}}));
-      $('snaps').append(c);
-    }
-    $('snapMore').hidden=rows.length<=12;$('snapMsg').textContent=snapOffset?'↓ 저장, × 삭제':'아직 받은 사진이 없습니다.';
-  }catch(e){$('snapMsg').textContent=e.message;}
+    let more=true;
+    if(!snapAt.fileDone)snapAt.fileDone=!await fileSnaps();
+    if(snapAt.fileDone)more=await oldSnaps();
+    $('snapMore').hidden=!more;$('snapMsg').textContent=snapAt.file+snapAt.old?'↓ 저장, × 삭제':'아직 받은 사진이 없습니다.';
+  }catch(e){$('snapMsg').textContent=e.message;}finally{$('snapMore').disabled=false;}
 }
 $('snapMore').onclick=()=>loadSnaps(false);
 
