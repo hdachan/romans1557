@@ -287,11 +287,15 @@ create table if not exists public.wedding_rsvps (
   note text not null default '' check (char_length(note) <= 200),
   created_at timestamptz not null default now()
 );
+alter table public.wedding_rsvps add column if not exists phone text not null default ''
+  check (phone ~ '^[0-9+() -]{0,20}$');
 alter table public.wedding_rsvps enable row level security;
 revoke all on public.wedding_rsvps from anon, authenticated;
 
+-- 연락처가 추가되기 전의 함수는 지우고 새로 만듦
+drop function if exists public.wedding_rsvp_add(text, boolean, text, int, text, text);
 create or replace function public.wedding_rsvp_add(
-  p_side text, p_attending boolean, p_name text, p_guests int, p_meal text, p_note text)
+  p_side text, p_attending boolean, p_name text, p_guests int, p_meal text, p_note text, p_phone text default '')
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if p_attending and coalesce(p_guests, 0) < 1 then
@@ -300,11 +304,11 @@ begin
   if (select count(*) from public.wedding_rsvps) >= 2000 then
     raise exception 'rsvp limit reached';
   end if;
-  insert into public.wedding_rsvps (side, attending, name, guests, meal, note)
+  insert into public.wedding_rsvps (side, attending, name, guests, meal, note, phone)
   values (p_side, p_attending, btrim(p_name),
           case when p_attending then p_guests else 0 end,
           case when p_attending then p_meal else 'no' end,
-          btrim(coalesce(p_note, '')));
+          btrim(coalesce(p_note, '')), btrim(coalesce(p_phone, '')));
 end;
 $$;
 
@@ -328,7 +332,7 @@ begin
 end;
 $$;
 
-grant execute on function public.wedding_rsvp_add(text, boolean, text, int, text, text) to anon, authenticated;
+grant execute on function public.wedding_rsvp_add(text, boolean, text, int, text, text, text) to anon, authenticated;
 revoke execute on function public.wedding_admin_rsvps(), public.wedding_admin_rsvp_delete(uuid) from public, anon;
 grant execute on function public.wedding_admin_rsvps(), public.wedding_admin_rsvp_delete(uuid) to authenticated;
 
