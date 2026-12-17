@@ -65,6 +65,7 @@ dialog.rsvp-sheet{width:100%;max-width:480px;max-height:92dvh;margin:auto auto 0
 /* 오시는 길 */
 .loc-map{display:block;width:100%;border-radius:10px;margin:24px 0 12px}.kmap{position:relative;aspect-ratio:8/7;overflow:hidden;background:#ece8e1}.kmap>div,.kmap>a{position:absolute;inset:0}.kmap>a{z-index:2}.kmap-label{padding:5px 11px;border-radius:7px;background:#292825;color:#fff;font:600 12px var(--sans);white-space:nowrap}.loc-list{margin-top:30px;text-align:left}.loc-list>div{padding:20px 0;border-top:1px solid var(--line)}.loc-list h3{font-size:14px;font-weight:600;margin:0 0 6px}.loc-list p{white-space:pre-line;margin:0;font-size:13px;line-height:1.9;color:#57534f}
 .navs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:13px}.navs button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:46px;padding:4px;border:1px solid #d5d0c9;border-radius:9px;background:#fffefc;font-size:12px;color:var(--ink);white-space:nowrap}.navs svg{width:18px;height:18px;flex:none}
+html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}dialog{overscroll-behavior:contain}dialog:focus{outline:none}
 /* 목차 */
 .toc-open{position:fixed;z-index:6;right:max(16px,calc((100vw - 480px)/2 + 16px));bottom:calc(20px + env(safe-area-inset-bottom));width:50px;height:50px;border:1px solid #0000000d;border-radius:18px;background:#fffefcee;box-shadow:0 3px 14px #0002;display:grid;place-items:center;color:var(--ink)}
 .toc-open svg,.toc svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.500;stroke-linecap:round;stroke-linejoin:round}
@@ -196,12 +197,23 @@ $('tocRsvp').onclick=async()=>{await closeDlg('toc');openRsvpForm();};$('tocSnap
 for(const [from,to] of [['tocCal','calendarBtn'],['tocCopy','copyLink'],['tocKakao','kakaoShare']])$(from).onclick=()=>{closeDlg('toc');$(to).click();};
 
 // 창 열고 닫기: 닫힐 때도 밀려 들어가는 움직임이 끝난 뒤에 실제로 닫음
-function openDlg(id){const d=$(id);if(!d.open)d.showModal();void d.offsetWidth;d.classList.add('show');}
+function openDlg(id){const d=$(id);if(!d.open){d.tabIndex=-1;d.showModal();d.focus({preventScroll:true});}void d.offsetWidth;d.classList.add('show');}
 function closeDlg(id){
   const d=$(id);if(!d.open)return Promise.resolve();d.classList.remove('show');
   return new Promise(done=>setTimeout(()=>{if(!d.classList.contains('show'))d.close();done();},matchMedia('(prefers-reduced-motion: reduce)').matches?0:300));
 }
 for(const id of ['toc','rsvpPopup','rsvpForm'])$(id).addEventListener('cancel',e=>{e.preventDefault();closeDlg(id);});
+
+// 창이 떠 있는 동안 뒤쪽 화면이 손가락을 따라 움직이지 않게 함 (창 안쪽 스크롤과 두 손가락 확대는 그대로)
+document.addEventListener('touchmove',e=>{
+  if(e.touches.length>1||!e.cancelable||!document.querySelector('dialog[open]'))return;
+  for(let n=e.target;n instanceof Element;n=n.parentElement){
+    if(n.matches('input,textarea,select'))return;
+    if(n.scrollHeight>n.clientHeight+1&&/auto|scroll/.test(getComputedStyle(n).overflowY)&&n.closest('dialog'))return;
+    if(n.tagName==='DIALOG')break;
+  }
+  e.preventDefault();
+},{passive:false});
 
 // 참석 의사 전달
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -212,7 +224,7 @@ function renderRsvp(){
 }
 function openRsvpPopup(){
   if(cfg.preview||$('rsvpSection').hidden||guestStoreGet(guestPrefix()+'rsvp-done')||guestStoreGet(guestPrefix()+'rsvp-hide')===today())return;
-  setTimeout(()=>{if(!document.querySelector('dialog[open]'))openDlg('rsvpPopup');},1200);
+  openDlg('rsvpPopup');
 }
 async function openRsvpForm(){await closeDlg('rsvpPopup');set('rsvpStatus','');openDlg('rsvpForm');}
 function syncRsvp(){const yes=$('rsvpFields').elements.attending.value==='yes';$('rsvpExtra').hidden=!yes;}
