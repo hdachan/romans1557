@@ -167,18 +167,19 @@ $('gMain').addEventListener('touchstart',e=>{touchX=e.touches[0].clientX;touchY=
 $('gMain').addEventListener('touchend',e=>{if(touchX===null)return;const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;touchX=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)&&cfg.photos.length>1){swiped=true;moveShot(dx<0?1:-1);setTimeout(()=>swiped=false,400);}});
 $('gMain').onclick=()=>{if(!swiped)openPhoto(shot);};
 
-// 글꼴: admin에서 고른 값. 비어 있으면 전체 글꼴을 따름. 아리따·노토산스는 쓸 때만 내려받음
-const FONTS={pretendard:"'Pretendard Variable','Pretendard'",arita:"'Arita Dotum','Pretendard Variable'",noto:"'Noto Sans KR'"};
+// 글꼴: admin에서 고른 값. 비어 있으면 전체 글꼴을 따름. 아리따·노토산스·고운돋움은 쓸 때만 내려받음
+const FONTS={pretendard:"'Pretendard Variable','Pretendard'",arita:"'Arita Dotum','Pretendard Variable'",noto:"'Noto Sans KR'",dodum:"'Gowun Dodum','Pretendard Variable'"};
+const WEB_FONTS={noto:'Noto+Sans+KR:wght@100..900',dodum:'Gowun+Dodum'},ONE_WEIGHT=['arita','dodum'];
 function fontStack(name){
-  if(name==='noto'&&!$('notoCss')){const l=document.createElement('link');l.id='notoCss';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&display=swap';document.head.append(l);}
+  const id='font-'+name;if(WEB_FONTS[name]&&!$(id)){const l=document.createElement('link');l.id=id;l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+WEB_FONTS[name]+'&display=swap';document.head.append(l);}
   return (FONTS[name]||FONTS.arita)+",'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
 }
 function applyFonts(){
   const pick=k=>cfg[k]||cfg.fontAll||'arita',root=document.documentElement.style;
   root.setProperty('--title',fontStack(pick('fontTitle')));root.setProperty('--mid',fontStack(pick('fontMid')));root.setProperty('--sans',fontStack(pick('fontBody')));
-  // 굵기: 비어 있으면 원래 굵기. 아리따는 한 가지 굵기뿐이라 고른 굵기를 쓰지 않음
+  // 굵기: 비어 있으면 원래 굵기. 아리따와 고운돋움은 한 가지 굵기뿐이라 고른 굵기를 쓰지 않음
   for(const [css,k] of [['--wt','Title'],['--wm','Mid'],['--wb','Body']]){
-    const w=pick('font'+k)==='arita'?'':cfg['weight'+k]||cfg.weightAll;
+    const w=ONE_WEIGHT.includes(pick('font'+k))?'':cfg['weight'+k]||cfg.weightAll;
     if(/^[1-9]00$/.test(w||''))root.setProperty(css,w);else root.removeProperty(css);
   }
   for(const [css,k,unit] of [['--st','spaceTitle','em'],['--sm','spaceMid','em'],['--sb','spaceBody','em'],['--lb','lineBody','']]){
