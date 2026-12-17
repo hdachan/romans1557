@@ -79,7 +79,10 @@ textarea{min-height:92px;resize:vertical}
     <div class="two"><div><label for="spaceBody">본문 글자 간격</label><select id="spaceBody"><option value="">기본</option><option value="-0.05">아주 좁게 (-5%)</option><option value="-0.04">-4%</option><option value="-0.03">-3%</option><option value="-0.02">-2%</option><option value="-0.01">-1%</option><option value="0">간격 없음 (0%)</option><option value="0.01">1%</option><option value="0.02">2%</option><option value="0.03">3%</option><option value="0.04">4%</option><option value="0.05">넓게 (5%)</option><option value="0.07">7%</option><option value="0.1">더 넓게 (10%)</option><option value="0.15">15%</option><option value="0.2">아주 넓게 (20%)</option></select></div><div><label for="lineBody">본문 줄 간격</label><select id="lineBody"><option value="">기본</option><option value="1.4">1.4배</option><option value="1.5">1.5배</option><option value="1.6">1.6배</option><option value="1.7">1.7배</option><option value="1.8">1.8배</option><option value="1.9">1.9배</option><option value="2">2배</option><option value="2.2">2.2배</option><option value="2.4">2.4배</option><option value="2.6">2.6배</option><option value="2.8">2.8배</option><option value="3">3배</option></select></div></div>
     <div class="fonts-sample" aria-hidden="true"><b id="sTitle">소중한 분들을 초대합니다</b><strong id="sMid">아펠가모 공덕 라로브 홀</strong><span id="sBody">함께해 주시는 모든 분께 감사드립니다.<br>소중한 걸음으로 축복해 주세요.</span></div>
     <p class="hint">아모레퍼시픽체와 고운돋움은 굵기가 한 가지라 굵기를 바꿀 수 없습니다.</p>
-    <p class="hint">영문 장식 글씨(Getting Married, Invitation 등)는 바뀌지 않습니다.</p>
+    <div class="two"><div><label for="fontDeco">영문 장식 글씨</label><select id="fontDeco"><option value="">기본 (기울임 영문)</option><option value="allura">필기체 1 (Allura)</option><option value="greatvibes">필기체 2 (Great Vibes)</option><option value="pinyon">필기체 3 (Pinyon Script)</option><option value="parisienne">필기체 4 (Parisienne)</option><option value="dancing">필기체 5 (Dancing Script)</option><option value="playfair">고전 영문 (Playfair)</option><option value="gowun">한글 명조 (고운바탕)</option><option value="arita">아모레퍼시픽체</option><option value="pretendard">프리텐다드</option><option value="noto">노토산스</option><option value="dodum">고운돋움</option></select></div><div><label for="sizeDeco">영문 장식 크기</label><select id="sizeDeco"><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="">기본 (100%)</option><option value="110">110%</option><option value="120">120%</option><option value="130">130%</option><option value="150">150%</option></select></div></div>
+    <label for="fontNum">날짜·숫자·작은 영문</label><select id="fontNum"><option value="">기본 (고전 영문)</option><option value="playfair">고전 영문 (Playfair)</option><option value="gowun">한글 명조 (고운바탕)</option><option value="arita">아모레퍼시픽체</option><option value="pretendard">프리텐다드</option><option value="noto">노토산스</option><option value="dodum">고운돋움</option></select>
+    <div class="fonts-sample" aria-hidden="true"><div id="sDeco">Invitation &nbsp; With all our love.</div><div id="sNum">2027. 03. 06 &nbsp; SUN MON TUE</div></div>
+    <p class="hint">영문 장식 글씨는 Invitation, Location, Thank you 등이고, 날짜·숫자는 첫 화면 날짜와 디데이 숫자 등입니다. Getting Married는 위의 '첫 화면 사진 위 글씨'에서 바꿉니다.</p>
   </section>
 
   <section><h2>신랑 측</h2>
@@ -133,7 +136,7 @@ textarea{min-height:92px;resize:vertical}
 'use strict';
 const $=id=>document.getElementById(id);
 const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window.WEDDING_DB?.key||'').trim(),email:(window.WEDDING_DB?.adminEmail||'admin@example.com').trim()};
-const TEXT=['groom','bride','date','venue','address','message','groomParents','groomPhone','brideParents','bridePhone','infoTitle','infoText','fontAll','fontTitle','fontMid','fontBody','weightAll','weightTitle','weightMid','weightBody','spaceTitle','spaceMid','spaceBody','lineBody','heroTitle','heroFont','heroSize','gapPara','gapNames'];
+const TEXT=['groom','bride','date','venue','address','message','groomParents','groomPhone','brideParents','bridePhone','infoTitle','infoText','fontAll','fontTitle','fontMid','fontBody','weightAll','weightTitle','weightMid','weightBody','spaceTitle','spaceMid','spaceBody','lineBody','heroTitle','heroFont','heroSize','gapPara','gapNames','fontDeco','sizeDeco','fontNum'];
 const LINES=['transit','bus','parking'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
@@ -204,11 +207,20 @@ function drawFonts(){
 for(const k of ['All','Title','Mid','Body'])$('font'+k).onchange=$('weight'+k).onchange=drawFonts;
 for(const k of ['spaceTitle','spaceMid','spaceBody','lineBody'])$(k).onchange=drawFonts;
 
-const TITLE_FONTS={allura:['Allura','Allura'],greatvibes:['Great Vibes','Great+Vibes'],pinyon:['Pinyon Script','Pinyon+Script'],parisienne:['Parisienne','Parisienne'],dancing:['Dancing Script','Dancing+Script'],playfair:['Playfair Display','Playfair+Display:ital@1'],nanumpen:['Nanum Pen Script','Nanum+Pen+Script'],gowun:['Gowun Batang','Gowun+Batang']};
+const TITLE_FONTS={allura:['Allura','Allura'],greatvibes:['Great Vibes','Great+Vibes'],pinyon:['Pinyon Script','Pinyon+Script'],parisienne:['Parisienne','Parisienne'],dancing:['Dancing Script','Dancing+Script'],playfair:['Playfair Display','Playfair+Display:ital@0;1'],nanumpen:['Nanum Pen Script','Nanum+Pen+Script'],gowun:['Gowun Batang','Gowun+Batang']};
+const titleCss={};
+function loadTitleCss(key){
+  return titleCss[key]??=new Promise(ok=>{const l=document.createElement('link');l.rel='stylesheet';l.href=`https://fonts.googleapis.com/css2?family=${TITLE_FONTS[key][1]}&display=swap`;l.onload=l.onerror=ok;setTimeout(ok,2500);document.head.append(l);});
+}
+// 영문 장식 글씨: 비어 있으면 원래 글씨(Georgia 기울임). 필기체는 작아 보여서 기본 크기를 키움
+function decoStyle(key,size){
+  const script=['allura','greatvibes','pinyon','parisienne','dancing'].includes(key);if(TITLE_FONTS[key])loadTitleCss(key);
+  return {family:!key?'Georgia,serif':TITLE_FONTS[key]?`'${TITLE_FONTS[key][0]}',${script?'cursive':'serif'}`:fontStack(key),slant:!key||key==='playfair'?'italic':'normal',zoom:(script?1.45:1)*(Number(size)||100)/100};
+}
 // 첫 화면 글씨: 고른 글씨체를 내려받은 뒤, 칸보다 넓으면 들어갈 만큼만 줄임
 let titleRun=0;
 async function drawTitle(el,text,font,size){
-  const run=++titleRun,[name,query]=TITLE_FONTS[font]||TITLE_FONTS.allura,id='tf-'+query.replace(/\W/g,'');
+  if(!TITLE_FONTS[font])font='allura';const run=++titleRun,name=TITLE_FONTS[font][0];
   const lines=String(text).split('\n').map(t=>t.trim()).filter(Boolean);
   el.replaceChildren(...lines.map(t=>{const x=document.createElement('span');x.textContent=t;return x;}));
   el.style.fontFamily=`'${name}',cursive`;el.style.fontStyle=font==='playfair'?'italic':'normal';el.style.lineHeight=['playfair','gowun','nanumpen'].includes(font)?1:.78;el.style.opacity=0;
@@ -218,10 +230,15 @@ async function drawTitle(el,text,font,size){
     const wide=Math.max(0,...[...el.children].map(x=>{x.style.width='max-content';const w=x.offsetWidth;x.style.width='';return w;}));
     if(wide>room)el.style.fontSize=base*room/wide+'px';
   };
-  if(!document.getElementById(id))await new Promise(ok=>{const l=document.createElement('link');l.id=id;l.rel='stylesheet';l.href=`https://fonts.googleapis.com/css2?family=${query}&display=swap`;l.onload=l.onerror=ok;setTimeout(ok,2500);document.head.append(l);});
+  await loadTitleCss(font);
   await Promise.race([document.fonts.load(`${font==='playfair'?'italic ':''}40px '${name}'`,lines.join('')).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
   if(run!==titleRun)return;fit();el.style.opacity=1;
 }
+function drawDeco(){
+  const d=decoStyle($('fontDeco').value,$('sizeDeco').value),a=$('sDeco').style,b=$('sNum').style;
+  a.fontFamily=d.family;a.fontStyle=d.slant;a.fontSize=19*d.zoom+'px';b.fontFamily=$('fontNum').value?decoStyle($('fontNum').value).family:'Georgia,serif';b.marginTop='10px';
+}
+for(const k of ['fontDeco','sizeDeco','fontNum'])$(k).onchange=drawDeco;
 const drawHero=()=>drawTitle($('sHero'),$('heroTitle').value,$('heroFont').value,$('heroSize').value);
 $('heroTitle').oninput=$('heroFont').onchange=$('heroSize').onchange=drawHero;
 
@@ -255,7 +272,7 @@ function fill(data){
   saved=data;
   for(const k of TEXT)$(k).value=data[k]??'';
   $('fontAll').value=data.fontAll||'arita';drawFonts();
-  $('heroTitle').value=data.heroTitle??'Getting\nMarried';$('heroFont').value=data.heroFont||'allura';requestAnimationFrame(drawHero);
+  $('heroTitle').value=data.heroTitle??'Getting\nMarried';$('heroFont').value=data.heroFont||'allura';requestAnimationFrame(drawHero);drawDeco();
   for(const k of LINES){$(k).replaceChildren();String(data[k]||'').split('\n').forEach(t=>lineRow(k,t));}
   for(const k of ACC){
     $(k).replaceChildren();
