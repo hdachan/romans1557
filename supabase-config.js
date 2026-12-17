@@ -4,5 +4,5 @@ window.WEDDING_DB = {
   url: 'https://cbpyiknnmcozkiopryxq.supabase.co',  
   key: 'sb_publishable_d7llyCSCqTcANuHnlxdcnA__bSmi1oW', 
   adminEmail: 'admin@example.com',  // 관리자 계정 아이디(화면에는 안 보임). 비밀번호는 여기에 적지 마세요.
-  kakaoKey: '',  // 카카오 개발자센터의 JavaScript 키 (없으면 링크 복사/공유창으로 동작)
+  kakaoKey: '',  // 카카오 개발자센터의 JavaScript 키 (카카오톡 보내기·지도·카카오내비에 사용)
 };

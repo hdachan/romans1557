@@ -126,6 +126,11 @@ update public.wedding_site set data = jsonb_build_object(
 ) || data
 where id = 1 and not (data ?& array['infoTitle', 'infoText', 'infoImage']);
 
+update public.wedding_site set data = jsonb_build_object(
+  'bus', E'공덕역 정류장 하차\n간선 160, 260, 600\n지선 7013, 7611', 'mapImage', ''
+) || data
+where id = 1 and not (data ?& array['bus', 'mapImage']);
+
 -- 하객 화면에서 읽기 (누구나)
 create or replace function public.wedding_site_get()
 returns jsonb language sql stable security definer set search_path = '' as $$
@@ -163,14 +168,9 @@ begin
       ) then
         raise exception 'invalid field: %', k;
       end if;
-    elsif k in ('groom', 'bride', 'date', 'venue', 'address', 'groomParents', 'brideParents',
-                'message', 'groomPhone', 'bridePhone', 'transit', 'parking', 'theme', 'hero',
-                'infoTitle', 'infoText', 'infoImage') then
-      if jsonb_typeof(v) <> 'string' then
-        raise exception 'invalid field: %', k;
-      end if;
-    else
-      raise exception 'unknown field: %', k;
+    -- 나머지는 모두 글자 항목. 새 항목이 생겨도 SQL을 다시 실행하지 않아도 됨
+    elsif k !~ '^[A-Za-z]{1,30}$' or jsonb_typeof(v) <> 'string' then
+      raise exception 'invalid field: %', k;
     end if;
   end loop;
   if p_patch ? 'date' and (p_patch ->> 'date') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' then

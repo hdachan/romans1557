@@ -71,8 +71,11 @@ textarea{min-height:92px;resize:vertical}
   </section>
 
   <section><h2>오시는 길</h2>
-    <label for="transit">대중교통 안내</label><textarea id="transit" placeholder="비워 두면 표시되지 않습니다"></textarea>
-    <label for="parking">주차 안내</label><textarea id="parking" placeholder="비워 두면 표시되지 않습니다"></textarea>
+    <label for="transit">지하철</label><textarea id="transit" placeholder="비워 두면 표시되지 않습니다"></textarea>
+    <label for="bus">버스</label><textarea id="bus" placeholder="비워 두면 표시되지 않습니다"></textarea>
+    <label for="parking">주차</label><textarea id="parking" placeholder="비워 두면 표시되지 않습니다"></textarea>
+    <label for="mapFile">약도 이미지 (선택, 없으면 기본 약도)</label><img class="hero" id="mapImg" alt="현재 약도" hidden><button type="button" class="btn" id="mapClear" hidden>기본 약도로 되돌리기</button><input id="mapFile" type="file" accept="image/*">
+    <p class="hint">기본 약도와 길안내 좌표는 아펠가모 공덕 기준입니다. 예식장 주소를 바꾸면 약도를 직접 올려 주세요.</p>
   </section>
 
   <section><h2>예식정보 및 안내사항</h2>
@@ -105,10 +108,10 @@ textarea{min-height:92px;resize:vertical}
 'use strict';
 const $=id=>document.getElementById(id);
 const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window.WEDDING_DB?.key||'').trim(),email:(window.WEDDING_DB?.adminEmail||'admin@example.com').trim()};
-const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','parking','infoTitle','infoText'];
+const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','bus','parking','infoTitle','infoText'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
-let saved={},hero='',infoImage='',rsvps=[],photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
+let saved={},hero='',infoImage='',mapImage='',rsvps=[],photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
 try{session=JSON.parse(sessionStorage.getItem('wedding-admin'))}catch{}
 
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('err',error);}
@@ -160,6 +163,7 @@ function toolButton(text,label,fn){const b=document.createElement('button');b.ty
 function cell(src,...tools){const d=document.createElement('div'),i=document.createElement('img'),t=document.createElement('div');d.className='cell';i.src=src;i.alt='';t.className='tools';t.append(...tools);d.append(i,t);return d;}
 function drawPhotos(){
   $('infoImg').hidden=$('infoClear').hidden=!infoImage;if(infoImage)$('infoImg').src=infoImage;
+  $('mapImg').hidden=$('mapClear').hidden=!mapImage;if(mapImage)$('mapImg').src=mapImage;
   $('heroImg').hidden=!hero;$('heroHint').hidden=!!hero;if(hero)$('heroImg').src=hero;
   const swap=(i,j)=>{if(j<0||j>=photos.length)return;[photos[i],photos[j]]=[photos[j],photos[i]];drawPhotos();};
   $('photos').replaceChildren(...photos.map((p,i)=>cell(p,toolButton('◀','앞으로',()=>swap(i,i-1)),toolButton('×','사진 빼기',()=>{photos.splice(i,1);drawPhotos();}),toolButton('▶','뒤로',()=>swap(i,i+1)))));
@@ -172,7 +176,7 @@ function fill(data){
     if(data[k]?.length)data[k].forEach(a=>accountRow(k,a));
     else for(const name of k==='groomAccounts'?['신랑 '+data.groom,'아버지 ','어머니 ']:['신부 '+data.bride,'아버지 ','어머니 '])accountRow(k,{name,bank:'',number:''});
   }
-  hero=data.hero||'';infoImage=data.infoImage||'';photos=[...(data.photos||[])];drawPhotos();
+  hero=data.hero||'';infoImage=data.infoImage||'';mapImage=data.mapImage||'';photos=[...(data.photos||[])];drawPhotos();
 }
 
 async function upload(file,thumb=false){
@@ -198,6 +202,8 @@ async function work(text,fn){
 }
 $('heroFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{hero=await upload(f);drawPhotos();status('대표 사진을 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
 $('infoFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{infoImage=await upload(f);drawPhotos();status('안내 사진을 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
+$('mapFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{mapImage=await upload(f);drawPhotos();status('약도를 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
+$('mapClear').onclick=()=>{mapImage='';drawPhotos();status('저장을 누르면 기본 약도로 바뀝니다.');};
 $('infoClear').onclick=()=>{infoImage='';drawPhotos();status('저장을 누르면 안내 사진이 빠집니다.');};
 $('photoFiles').onchange=e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
@@ -212,15 +218,15 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>accountRow(b.da
 $('form').onsubmit=e=>{
   e.preventDefault();if(busy)return;
   work('저장하는 중…',async()=>{
-    const now={hero,photos,infoImage};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of ACC)now[k]=readAccounts(k);
+    const now={hero,photos,infoImage,mapImage};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of ACC)now[k]=readAccounts(k);
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     // jsonb는 키 순서를 보장하지 않으므로 계좌는 값만 뽑아 비교
     const norm=(k,v)=>ACC.includes(k)?(v||[]).map(a=>[a.name,a.bank,a.number]):v??'';
     const patch=Object.fromEntries(Object.entries(now).filter(([k,v])=>!same(norm(k,v),norm(k,saved[k]))));
     if(!Object.keys(patch).length)return status('바뀐 내용이 없습니다.');
-    const before=[saved.hero,saved.infoImage,...(saved.photos||[])];
+    const before=[saved.hero,saved.infoImage,saved.mapImage,...(saved.photos||[])];
     fill(await rpc('wedding_site_save',{p_patch:patch}));
-    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&u!==infoImage&&!photos.includes(u)).flatMap(u=>[u,u.replace(/\.jpg$/,'-t.jpg')]);
+    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&u!==infoImage&&u!==mapImage&&!photos.includes(u)).flatMap(u=>[u,u.replace(/\.jpg$/,'-t.jpg')]);
     await Promise.allSettled(gone.map(u=>api('/storage/v1/object/wedding/'+u.slice(PUBLIC.length),{method:'DELETE'})));
     status('저장했습니다. 청첩장에 바로 반영됩니다.');
   });
