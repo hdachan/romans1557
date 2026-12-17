@@ -118,6 +118,14 @@ insert into public.wedding_site (id, data) values (1, jsonb_build_object(
   'hero', '', 'photos', '[]'::jsonb
 )) on conflict (id) do nothing;
 
+-- 나중에 추가된 항목: 비어 있을 때만 기본 문구를 채움 (이미 입력한 내용은 그대로)
+update public.wedding_site set data = jsonb_build_object(
+  'infoTitle', '축하 화환 안내',
+  'infoText', E'예식장 내부 규정에 따라\n축하 화환 반입이 어렵습니다.\n\n보내주시려는 마음은 감사하오나\n화환은 정중히 사양하오니\n너른 양해 부탁드립니다.\n\n축하해 주시는 마음만\n감사히 받겠습니다.',
+  'infoImage', ''
+) || data
+where id = 1 and not (data ?& array['infoTitle', 'infoText', 'infoImage']);
+
 -- 하객 화면에서 읽기 (누구나)
 create or replace function public.wedding_site_get()
 returns jsonb language sql stable security definer set search_path = '' as $$
@@ -140,7 +148,7 @@ begin
   end if;
   for k, v in select e.key, e.value from jsonb_each(p_patch) e loop
     if k in ('groomAccounts', 'brideAccounts', 'photos') then
-      if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > 12 then
+      if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > (case when k = 'photos' then 30 else 12 end) then
         raise exception 'invalid field: %', k;
       end if;
       if k = 'photos' then
@@ -156,7 +164,8 @@ begin
         raise exception 'invalid field: %', k;
       end if;
     elsif k in ('groom', 'bride', 'date', 'venue', 'address', 'groomParents', 'brideParents',
-                'message', 'groomPhone', 'bridePhone', 'transit', 'parking', 'theme', 'hero') then
+                'message', 'groomPhone', 'bridePhone', 'transit', 'parking', 'theme', 'hero',
+                'infoTitle', 'infoText', 'infoImage') then
       if jsonb_typeof(v) <> 'string' then
         raise exception 'invalid field: %', k;
       end if;
@@ -265,6 +274,63 @@ create policy "guest snap admin select" on storage.objects for select to authent
   using (bucket_id in ('guest-snaps', 'guest-snap-thumbs') and (select public.wedding_is_admin()));
 create policy "guest snap admin delete" on storage.objects for delete to authenticated
   using (bucket_id in ('guest-snaps', 'guest-snap-thumbs') and (select public.wedding_is_admin()));
+
+-- ───────────── 참석 의사 (하객은 보내기만, 보기·삭제는 관리자만) ─────────────
+
+create table if not exists public.wedding_rsvps (
+  id uuid primary key default gen_random_uuid(),
+  side text not null check (side in ('groom', 'bride')),
+  attending boolean not null,
+  name text not null check (char_length(name) between 1 and 20),
+  guests int not null check (guests between 0 and 10),
+  meal text not null check (meal in ('yes', 'no', 'unsure')),
+  note text not null default '' check (char_length(note) <= 200),
+  created_at timestamptz not null default now()
+);
+alter table public.wedding_rsvps enable row level security;
+revoke all on public.wedding_rsvps from anon, authenticated;
+
+create or replace function public.wedding_rsvp_add(
+  p_side text, p_attending boolean, p_name text, p_guests int, p_meal text, p_note text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_attending and coalesce(p_guests, 0) < 1 then
+    raise exception 'invalid guests';
+  end if;
+  if (select count(*) from public.wedding_rsvps) >= 2000 then
+    raise exception 'rsvp limit reached';
+  end if;
+  insert into public.wedding_rsvps (side, attending, name, guests, meal, note)
+  values (p_side, p_attending, btrim(p_name),
+          case when p_attending then p_guests else 0 end,
+          case when p_attending then p_meal else 'no' end,
+          btrim(coalesce(p_note, '')));
+end;
+$$;
+
+create or replace function public.wedding_admin_rsvps()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.wedding_is_admin() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc) from public.wedding_rsvps r), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.wedding_admin_rsvp_delete(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.wedding_is_admin() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  delete from public.wedding_rsvps r where r.id = p_id;
+end;
+$$;
+
+grant execute on function public.wedding_rsvp_add(text, boolean, text, int, text, text) to anon, authenticated;
+revoke execute on function public.wedding_admin_rsvps(), public.wedding_admin_rsvp_delete(uuid) from public, anon;
+grant execute on function public.wedding_admin_rsvps(), public.wedding_admin_rsvp_delete(uuid) to authenticated;
 
 -- ───────────── 관리자 등록 (supabase-config.js의 adminEmail과 같아야 함) ─────────────
 

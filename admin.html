@@ -31,6 +31,7 @@ textarea{min-height:92px;resize:vertical}
 .cell img{width:100%;height:100%;object-fit:cover;display:block}
 .cell .tools{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;background:#1c1a18b0}
 .cell .tools button,.cell .tools a{border:0;background:none;color:#fff;min-width:34px;min-height:34px;font-size:14px;text-decoration:none;display:grid;place-items:center}
+.rsvp{display:grid;grid-template-columns:1fr 40px;align-items:center;border-bottom:1px solid var(--line);padding:9px 0}.rsvp p{margin:0;font-size:13px;overflow-wrap:anywhere}.rsvp small{color:var(--muted);white-space:pre-wrap}
 #zipBox{margin-top:20px}#zipBtns{display:flex;flex-wrap:wrap;gap:8px}
 .bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fffefbf5;border-top:1px solid var(--line);padding:12px 22px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
 .bar p{flex:1;margin:0;font-size:12px;color:var(--muted)}.err{color:var(--rose)!important}
@@ -74,10 +75,21 @@ textarea{min-height:92px;resize:vertical}
     <label for="parking">주차 안내</label><textarea id="parking" placeholder="비워 두면 표시되지 않습니다"></textarea>
   </section>
 
+  <section><h2>예식정보 및 안내사항</h2>
+    <label for="infoTitle">제목</label><input id="infoTitle" maxlength="40" placeholder="축하 화환 안내">
+    <label for="infoText">내용</label><textarea id="infoText" style="min-height:220px"></textarea>
+    <p class="hint">제목과 내용을 모두 비우면 청첩장에 표시되지 않습니다.</p>
+    <label for="infoFile">위쪽 사진 (선택, 없으면 꽃 그림)</label><img class="hero" id="infoImg" alt="현재 안내 사진" hidden><button type="button" class="btn" id="infoClear" hidden>사진 빼기</button><input id="infoFile" type="file" accept="image/*">
+  </section>
+
   <section><h2>사진</h2>
     <label for="heroFile">대표 사진</label><img class="hero" id="heroImg" alt="현재 대표 사진" hidden><p class="hint" id="heroHint">아직 바꾸지 않아 기본 대표 사진이 표시됩니다.</p><input id="heroFile" type="file" accept="image/*">
-    <label for="photoFiles">갤러리 사진 (최대 12장)</label><div class="grid" id="photos"></div><input id="photoFiles" type="file" accept="image/*" multiple>
+    <label for="photoFiles">갤러리 사진 (최대 30장)</label><div class="grid" id="photos"></div><input id="photoFiles" type="file" accept="image/*" multiple>
     <p class="hint">사진을 고른 뒤 아래 저장을 눌러야 청첩장에 반영됩니다.</p>
+  </section>
+
+  <section><h2>참석 의사</h2>
+    <p class="hint" id="rsvpSum"></p><div id="rsvps"></div><button type="button" class="btn add" id="rsvpCsv" hidden>엑셀용 파일(CSV)로 받기</button>
   </section>
 
   <section><h2>하객이 보낸 사진</h2>
@@ -93,10 +105,10 @@ textarea{min-height:92px;resize:vertical}
 'use strict';
 const $=id=>document.getElementById(id);
 const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window.WEDDING_DB?.key||'').trim(),email:(window.WEDDING_DB?.adminEmail||'admin@example.com').trim()};
-const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','parking'];
+const TEXT=['groom','bride','date','venue','address','message','theme','groomParents','groomPhone','brideParents','bridePhone','transit','parking','infoTitle','infoText'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
-let saved={},hero='',photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
+let saved={},hero='',infoImage='',rsvps=[],photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
 try{session=JSON.parse(sessionStorage.getItem('wedding-admin'))}catch{}
 
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('err',error);}
@@ -147,6 +159,7 @@ function readAccounts(key){
 function toolButton(text,label,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=fn;return b;}
 function cell(src,...tools){const d=document.createElement('div'),i=document.createElement('img'),t=document.createElement('div');d.className='cell';i.src=src;i.alt='';t.className='tools';t.append(...tools);d.append(i,t);return d;}
 function drawPhotos(){
+  $('infoImg').hidden=$('infoClear').hidden=!infoImage;if(infoImage)$('infoImg').src=infoImage;
   $('heroImg').hidden=!hero;$('heroHint').hidden=!!hero;if(hero)$('heroImg').src=hero;
   const swap=(i,j)=>{if(j<0||j>=photos.length)return;[photos[i],photos[j]]=[photos[j],photos[i]];drawPhotos();};
   $('photos').replaceChildren(...photos.map((p,i)=>cell(p,toolButton('◀','앞으로',()=>swap(i,i-1)),toolButton('×','사진 빼기',()=>{photos.splice(i,1);drawPhotos();}),toolButton('▶','뒤로',()=>swap(i,i+1)))));
@@ -159,19 +172,23 @@ function fill(data){
     if(data[k]?.length)data[k].forEach(a=>accountRow(k,a));
     else for(const name of k==='groomAccounts'?['신랑 '+data.groom,'아버지 ','어머니 ']:['신부 '+data.bride,'아버지 ','어머니 '])accountRow(k,{name,bank:'',number:''});
   }
-  hero=data.hero||'';photos=[...(data.photos||[])];drawPhotos();
+  hero=data.hero||'';infoImage=data.infoImage||'';photos=[...(data.photos||[])];drawPhotos();
 }
 
-async function upload(file){
+async function upload(file,thumb=false){
   const url=URL.createObjectURL(file),im=new Image();
   try{
     await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Error('읽을 수 없는 사진입니다. JPG나 PNG로 선택해 주세요.'));im.src=url;});
-    const s=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');
-    c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
-    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
-    const name=crypto.randomUUID()+'.jpg';
-    await api('/storage/v1/object/wedding/'+name,{method:'POST',headers:{'Content-Type':'image/jpeg','cache-control':'max-age=31536000'},body:blob});
+    const draw=async(edge,q)=>{
+      const s=Math.min(1,edge/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      return new Promise(r=>c.toBlob(r,'image/jpeg',q));
+    };
+    const put=async(name,blob)=>api('/storage/v1/object/wedding/'+name,{method:'POST',headers:{'Content-Type':'image/jpeg','cache-control':'max-age=31536000'},body:blob});
+    const id=crypto.randomUUID(),name=id+'.jpg';
+    await put(name,await draw(1600,.85));
+    if(thumb)await put(id+'-t.jpg',await draw(320,.75));
     return PUBLIC+name;
   }finally{URL.revokeObjectURL(url);}
 }
@@ -180,11 +197,13 @@ async function work(text,fn){
   try{await fn();}catch(e){status(e.message,true);}finally{if(!--busy)$('save').disabled=false;}
 }
 $('heroFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{hero=await upload(f);drawPhotos();status('대표 사진을 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
+$('infoFile').onchange=e=>{const f=e.target.files[0];if(f)work('사진을 올리는 중…',async()=>{infoImage=await upload(f);drawPhotos();status('안내 사진을 올렸습니다. 저장을 눌러 주세요.');}).then(()=>e.target.value='');};
+$('infoClear').onclick=()=>{infoImage='';drawPhotos();status('저장을 누르면 안내 사진이 빠집니다.');};
 $('photoFiles').onchange=e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   work('사진을 올리는 중…',async()=>{
-    const room=12-photos.length;if(files.length>room)throw Error(`갤러리는 12장까지입니다. ${Math.max(0,room)}장 더 넣을 수 있습니다.`);
-    for(let i=0;i<files.length;i++){status(`사진을 올리는 중… (${i+1}/${files.length})`);photos.push(await upload(files[i]));drawPhotos();}
+    const room=30-photos.length;if(files.length>room)throw Error(`갤러리는 30장까지입니다. ${Math.max(0,room)}장 더 넣을 수 있습니다.`);
+    for(let i=0;i<files.length;i++){status(`사진을 올리는 중… (${i+1}/${files.length})`);photos.push(await upload(files[i],true));drawPhotos();}
     status('사진을 올렸습니다. 저장을 눌러 주세요.');
   });
 };
@@ -193,15 +212,15 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>accountRow(b.da
 $('form').onsubmit=e=>{
   e.preventDefault();if(busy)return;
   work('저장하는 중…',async()=>{
-    const now={hero,photos};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of ACC)now[k]=readAccounts(k);
+    const now={hero,photos,infoImage};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of ACC)now[k]=readAccounts(k);
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     // jsonb는 키 순서를 보장하지 않으므로 계좌는 값만 뽑아 비교
-    const norm=(k,v)=>ACC.includes(k)?(v||[]).map(a=>[a.name,a.bank,a.number]):v;
+    const norm=(k,v)=>ACC.includes(k)?(v||[]).map(a=>[a.name,a.bank,a.number]):v??'';
     const patch=Object.fromEntries(Object.entries(now).filter(([k,v])=>!same(norm(k,v),norm(k,saved[k]))));
     if(!Object.keys(patch).length)return status('바뀐 내용이 없습니다.');
-    const before=[saved.hero,...(saved.photos||[])];
+    const before=[saved.hero,saved.infoImage,...(saved.photos||[])];
     fill(await rpc('wedding_site_save',{p_patch:patch}));
-    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&!photos.includes(u));
+    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&u!==infoImage&&!photos.includes(u)).flatMap(u=>[u,u.replace(/\.jpg$/,'-t.jpg')]);
     await Promise.allSettled(gone.map(u=>api('/storage/v1/object/wedding/'+u.slice(PUBLIC.length),{method:'DELETE'})));
     status('저장했습니다. 청첩장에 바로 반영됩니다.');
   });
@@ -305,12 +324,34 @@ async function downloadZip(part,from){
 async function loadZip(){
   try{drawZip(await post('/storage/v1/object/list/guest-snaps',{prefix:'',limit:1000,offset:0,sortBy:{column:'created_at',order:'asc'}}));}catch(e){$('zipMsg').textContent=e.message;}
 }
+// 참석 의사
+const MEAL={yes:'식사 예정',no:'식사 안 함',unsure:'식사 미정'},SIDE={groom:'신랑 측',bride:'신부 측'};
+function drawRsvps(){
+  const come=rsvps.filter(r=>r.attending),sum=(list)=>list.reduce((n,r)=>n+r.guests,0);
+  $('rsvpSum').textContent=rsvps.length?`참석 ${sum(come)}명 (신랑 측 ${sum(come.filter(r=>r.side==='groom'))}명 · 신부 측 ${sum(come.filter(r=>r.side==='bride'))}명) / 식사 예정 ${sum(come.filter(r=>r.meal==='yes'))}명, 미정 ${sum(come.filter(r=>r.meal==='unsure'))}명 / 불참 ${rsvps.length-come.length}건`:'아직 받은 참석 의사가 없습니다.';
+  $('rsvpCsv').hidden=!rsvps.length;
+  $('rsvps').replaceChildren(...rsvps.map(r=>{
+    const row=document.createElement('div'),p=document.createElement('p'),b=document.createElement('b'),small=document.createElement('small'),x=toolButton('×',r.name+' 삭제',async()=>{
+      if(!confirm(r.name+' 님의 참석 의사를 삭제할까요? 되돌릴 수 없습니다.'))return;
+      try{await rpc('wedding_admin_rsvp_delete',{p_id:r.id});rsvps=rsvps.filter(o=>o.id!==r.id);drawRsvps();}catch(e){status(e.message,true);}
+    });
+    row.className='rsvp';x.className='x';b.textContent=r.name;small.textContent=r.note?'\n'+r.note:'';
+    p.append(b,` · ${SIDE[r.side]} · ${r.attending?`참석 ${r.guests}명 · ${MEAL[r.meal]}`:'불참'}`,small);row.append(p,x);return row;
+  }));
+}
+async function loadRsvps(){try{rsvps=await rpc('wedding_admin_rsvps');drawRsvps();}catch(e){$('rsvpSum').textContent=e.message;}}
+$('rsvpCsv').onclick=()=>{
+  // 수식으로 실행될 수 있는 글자로 시작하면 앞에 '를 붙여 엑셀에서 안전하게 열리도록 함
+  const q=v=>{v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+  const rows=[['이름','구분','참석','인원','식사','전하실 말씀','보낸 시각'],...rsvps.map(r=>[r.name,SIDE[r.side],r.attending?'참석':'불참',r.guests,r.attending?MEAL[r.meal]:'',r.note,new Date(r.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})])];
+  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='참석의사.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+};
 $('snapMore').onclick=()=>loadSnaps(false);
 
 async function open(){
   if(!await rpc('wedding_is_admin'))return showLogin('관리자로 등록되지 않은 계정입니다. supabase.sql의 관리자 등록을 확인해 주세요.');
   fill(await rpc('wedding_site_get'));
-  $('login').hidden=true;$('form').hidden=$('logout').hidden=false;status('');loadSnaps(true);loadZip();
+  $('login').hidden=true;$('form').hidden=$('logout').hidden=false;status('');loadRsvps();loadSnaps(true);loadZip();
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();$('loginBtn').disabled=true;$('loginMsg').textContent='';
