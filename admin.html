@@ -68,6 +68,7 @@ textarea{min-height:92px;resize:vertical}
   <section><h2>첫 화면 사진 위 글씨</h2>
     <label for="heroTitle">문구 (줄을 바꾸면 두 줄로 나옵니다)</label><textarea id="heroTitle" maxlength="60" style="min-height:76px"></textarea>
     <div class="two"><div><label for="heroFont">글씨체</label><select id="heroFont"><option value="allura">필기체 1 (Allura)</option><option value="greatvibes">필기체 2 (Great Vibes)</option><option value="pinyon">필기체 3 (Pinyon Script)</option><option value="parisienne">필기체 4 (Parisienne)</option><option value="dancing">필기체 5 (Dancing Script)</option><option value="playfair">고전 영문 (Playfair)</option><option value="nanumpen">한글 손글씨 (나눔펜)</option><option value="gowun">한글 명조 (고운바탕)</option></select></div><div><label for="heroSize">크기</label><select id="heroSize"><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="">기본 (100%)</option><option value="110">110%</option><option value="120">120%</option></select></div></div>
+    <label for="heroEffect">사진 위 효과</label><select id="heroEffect"><option value="">눈 내림</option><option value="petal">벚꽃잎 흩날림</option><option value="none">없음</option></select>
     <div class="title-sample" aria-hidden="true"><p id="sHero"></p></div>
     <p class="hint">비워 두면 글씨가 나오지 않습니다. 한글을 쓸 때는 한글 글씨체를 골라 주세요. 칸보다 길면 자동으로 작아집니다.</p>
   </section>
@@ -136,7 +137,7 @@ textarea{min-height:92px;resize:vertical}
 'use strict';
 const $=id=>document.getElementById(id);
 const DB={url:(window.WEDDING_DB?.url||'').trim().replace(/\/+$/,''),key:(window.WEDDING_DB?.key||'').trim(),email:(window.WEDDING_DB?.adminEmail||'admin@example.com').trim()};
-const TEXT=['groom','bride','date','venue','address','message','groomParents','groomPhone','brideParents','bridePhone','infoTitle','infoText','fontAll','fontTitle','fontMid','fontBody','weightAll','weightTitle','weightMid','weightBody','spaceTitle','spaceMid','spaceBody','lineBody','heroTitle','heroFont','heroSize','gapPara','gapNames','fontDeco','sizeDeco','fontNum'];
+const TEXT=['groom','bride','date','venue','address','message','groomParents','groomPhone','brideParents','bridePhone','infoTitle','infoText','fontAll','fontTitle','fontMid','fontBody','weightAll','weightTitle','weightMid','weightBody','spaceTitle','spaceMid','spaceBody','lineBody','heroTitle','heroFont','heroSize','gapPara','gapNames','fontDeco','sizeDeco','fontNum','heroEffect'];
 const LINES=['transit','bus','parking'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
