@@ -21,7 +21,7 @@
 
 
 /* 맨 아래 카카오톡 버튼은 작게, 목차 버튼은 화면 끝에서 조금 띄움 */
-.end .kakao{margin-top:30px;min-height:40px;font-size:12px;gap:6px;color:var(--muted)}.end .kakao svg{width:16px;height:16px}
+.end .kakao{margin-top:110px;min-height:40px;font-size:12px;gap:6px;color:var(--muted)}.end .kakao svg{width:16px;height:16px}
 html .toc-open{bottom:calc(36px + env(safe-area-inset-bottom))}
 /* 배경 음악 버튼: 오른쪽 위. 재생 중이면 막대가 움직임 */
 .bgm{position:fixed;z-index:6;top:calc(15px + env(safe-area-inset-top));right:max(15px,calc((100% - 480px)/2 + 15px));width:32px;height:24px;border:0;border-radius:12px;background:#1a1a1a66;display:flex;align-items:center;justify-content:center;gap:2px;padding:1px 6px;cursor:pointer}
@@ -120,7 +120,19 @@ html[data-space-body] :is(.sub,.letter,.families span,.info-card p,.loc-list p,.
 html[data-line-body] :is(.sub,.letter,.families,.info-card p,.loc-list p,.rsvp-lead){line-height:var(--lb)!important}
 .tline{display:flex;gap:9px;min-height:calc(var(--lb,1.9)*1em)}.tline i{flex:none;width:11px;height:11px;border-radius:50%;margin-top:calc(var(--lb,1.9)*.5em - 5.5px)}
 /* 맨 아래: 따라다니는 목차 버튼(아래 20px, 높이 50px)보다 위에서 끝나도록 여백을 둠 */
-.sheet>.end{padding-bottom:calc(112px + env(safe-area-inset-bottom))}.credit{position:absolute;right:16px;bottom:4px;margin:0;font-size:7px;line-height:1.4;white-space:nowrap;color:var(--muted)}
+.sheet>.end{padding-bottom:calc(34px + env(safe-area-inset-bottom))}.credit{position:absolute;right:16px;bottom:4px;margin:0;font-size:7px;line-height:1.4;white-space:nowrap;color:var(--muted)}
+
+/* 전체 글씨 기준(크게): 본문 17px·줄 1.8 / 보조 글 16px / 버튼 15px / 제목 22px / 작은 영문 12px 이상 */
+.sheet .section h2,.sheet section>h2{font-size:22px}.sheet .eyebrow{font-size:19px}
+#introSection .letter,.info-card p,.loc-list p,.loc-list .tline span,.loc-list span{font-size:17px;line-height:1.8;color:#4d4c4c}
+#introSection .families{font-size:16px}#introSection .families b{font-size:17px}.info-card h3{font-size:18px}
+.sheet .sub,#rsvpSection .sub,.end .sub{font-size:16px;line-height:1.8}
+.sheet .btn{font-size:15px}
+.hero .date-line{font-size:16px}.hero .hero-names span{font-size:22px}.hero .scroll-note{font-size:12px}
+.calendar-head{font-size:12.5px}.calendar .day{font-size:16px}.countdown b{font-size:28px}.countdown small{font-size:11.5px}
+.venue{font-size:20px}.loc-list h3{font-size:18px}.navs button{font-size:15px}
+.accounts summary{font-size:17px}.account-item small{font-size:14.5px}.account-item>div,.account-item div{font-size:17px}.account-item .btn{font-size:14px}
+.end .footer{font-size:12px}.love-total{font-size:14px}.end .kakao{font-size:14px}.end .kakao svg{width:18px;height:18px}
 </style>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
