@@ -36,6 +36,7 @@ textarea{min-height:92px;resize:vertical}
 .bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fffefbf5;border-top:1px solid var(--line);padding:12px 22px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
 .bar p{flex:1;margin:0;font-size:12px;color:var(--muted)}.err{color:var(--rose)!important}
 .line{display:grid;grid-template-columns:128px 1fr 30px;gap:6px;align-items:center;margin:6px 0}.line .pickc{display:flex;gap:5px;align-items:center}.line select{padding:6px 4px;font-size:13px;min-width:0}.line input[type=color]{width:34px;min-width:34px;min-height:34px;padding:2px}.line .x{width:30px}
+.snap-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.snap-slot{display:grid;gap:6px;text-align:center;font-size:12px}.snap-slot .pic{aspect-ratio:6/7;border-radius:8px;background:#e2ded7 center/cover no-repeat;display:grid;place-items:center;color:var(--muted);border:1px dashed #cbc6be}.snap-slot .pic[style]{border-style:solid}.snap-slot .btn{min-height:34px;padding:4px 8px;font-size:12px}
 .title-sample{margin-top:14px;padding:34px 24px;border-radius:8px;background:#55504b;color:#fff;overflow:hidden}.title-sample p{margin:0;transform:rotate(-5deg);white-space:nowrap}.title-sample span{display:block}.title-sample span+span{text-align:right;padding-right:.18em}.title-sample span:only-child{text-align:center}
 .fonts-sample{margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center}.fonts-sample b{display:block;font-weight:500;font-size:20px}.fonts-sample strong{display:block;font-weight:600;font-size:15px;margin:8px 0}.fonts-sample span{display:block;font-size:13px}
 @font-face{font-family:'Arita Dotum';src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_one@1.0/Arita-dotum-Medium.woff) format('woff');font-display:swap}
@@ -63,6 +64,11 @@ textarea{min-height:92px;resize:vertical}
     <label for="message">초대 문구</label><textarea id="message" style="min-height:170px"></textarea>
     <div class="two"><div><label for="gapPara">빈 줄 간격</label><select id="gapPara"><option value="">기본 (반 줄)</option><option value="0">없음</option><option value="0.25">아주 좁게</option><option value="0.75">조금 넓게</option><option value="1">한 줄</option><option value="1.5">한 줄 반</option></select></div><div><label for="gapNames">문구와 이름 사이</label><select id="gapNames"><option value="">기본</option><option value="0">없음</option><option value="8">아주 좁게</option><option value="16">좁게</option><option value="32">넓게</option><option value="48">더 넓게</option><option value="64">아주 넓게</option></select></div></div>
     <p class="hint">초대 문구 안의 빈 줄을 지우면 문장이 바로 이어집니다.</p>
+  </section>
+
+  <section><h2>Guest Snap 사진 3장</h2>
+    <p class="hint">사진 전송하기 위에 겹쳐 보이는 액자 사진입니다. 1번이 맨 뒤(왼쪽), 3번이 맨 앞(오른쪽)입니다. 비워 두면 빈 액자로 나옵니다.</p>
+    <div class="snap-slots" id="snapSlots"></div>
   </section>
 
   <section><h2>첫 화면 사진 위 글씨</h2>
@@ -111,7 +117,7 @@ textarea{min-height:92px;resize:vertical}
     <label for="infoTitle">제목</label><input id="infoTitle" maxlength="40" placeholder="축하 화환 안내">
     <label for="infoText">내용</label><textarea id="infoText" style="min-height:220px"></textarea>
     <p class="hint">제목과 내용을 모두 비우면 청첩장에 표시되지 않습니다.</p>
-    <label for="infoFile">안내 사진 (선택, 잘리지 않고 그대로 나옵니다. 없으면 꽃 그림)</label><img class="hero" id="infoImg" alt="현재 안내 사진" hidden><button type="button" class="btn" id="infoClear" hidden>사진 빼기</button><input id="infoFile" type="file" accept="image/*">
+    <label for="infoFile">안내 사진 (선택, 가로로 긴 띠 모양으로 가운데가 보이게 잘립니다. 없으면 꽃 그림)</label><img class="hero" id="infoImg" alt="현재 안내 사진" hidden><button type="button" class="btn" id="infoClear" hidden>사진 빼기</button><input id="infoFile" type="file" accept="image/*">
   </section>
 
   <section><h2>사진</h2>
@@ -141,7 +147,7 @@ const TEXT=['groom','bride','date','venue','address','message','groomParents','g
 const LINES=['transit','bus','parking'];
 const ACC=['groomAccounts','brideAccounts'];
 const PUBLIC=DB.url+'/storage/v1/object/public/wedding/';
-let saved={},hero='',infoImage='',mapImage='',rsvps=[],photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
+let saved={},hero='',infoImage='',mapImage='',snapPics=['','',''],rsvps=[],photos=[],session=null,busy=0,snapAt={file:0,old:0,fileDone:false};
 try{session=JSON.parse(sessionStorage.getItem('wedding-admin'))}catch{}
 
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('err',error);}
@@ -264,6 +270,14 @@ function toolButton(text,label,fn){const b=document.createElement('button');b.ty
 function cell(src,...tools){const d=document.createElement('div'),i=document.createElement('img'),t=document.createElement('div');d.className='cell';i.src=src;i.alt='';t.className='tools';t.append(...tools);d.append(i,t);return d;}
 function drawPhotos(){
   $('infoImg').hidden=$('infoClear').hidden=!infoImage;if(infoImage)$('infoImg').src=infoImage;
+  $('snapSlots').replaceChildren(...snapPics.map((u,i)=>{
+    const box=document.createElement('div'),pic=document.createElement('label'),inp=document.createElement('input'),out=document.createElement('button');
+    box.className='snap-slot';pic.className='pic';pic.textContent=u?'':'+ '+(i+1)+'번 사진';if(u)pic.style.backgroundImage=`url("${u}")`;
+    inp.type='file';inp.accept='image/*';inp.hidden=true;pic.append(inp);
+    inp.onchange=()=>{const f=inp.files[0];if(f)work('사진을 올리는 중…',async()=>{snapPics[i]=await upload(f);drawPhotos();status((i+1)+'번 사진을 올렸습니다. 저장을 눌러 주세요.');});};
+    out.type='button';out.className='btn';out.textContent=u?'빼기':'고르기';out.onclick=()=>{if(u){snapPics[i]='';drawPhotos();status('저장을 누르면 '+(i+1)+'번 사진이 빠집니다.');}else inp.click();};
+    box.append(pic,out);return box;
+  }));
   $('mapImg').hidden=$('mapClear').hidden=!mapImage;if(mapImage)$('mapImg').src=mapImage;
   $('heroImg').hidden=!hero;$('heroHint').hidden=!!hero;if(hero)$('heroImg').src=hero;
   const swap=(i,j)=>{if(j<0||j>=photos.length)return;[photos[i],photos[j]]=[photos[j],photos[i]];drawPhotos();};
@@ -280,7 +294,7 @@ function fill(data){
     if(data[k]?.length)data[k].forEach(a=>accountRow(k,a));
     else for(const name of k==='groomAccounts'?['신랑 '+data.groom,'아버지 ','어머니 ']:['신부 '+data.bride,'아버지 ','어머니 '])accountRow(k,{name,bank:'',number:''});
   }
-  hero=data.hero||'';infoImage=data.infoImage||'';mapImage=data.mapImage||'';photos=[...(data.photos||[])];drawPhotos();
+  hero=data.hero||'';infoImage=data.infoImage||'';mapImage=data.mapImage||'';snapPics=['snapPicA','snapPicB','snapPicC'].map(k=>data[k]||'');photos=[...(data.photos||[])];drawPhotos();
 }
 
 async function upload(file,thumb=false){
@@ -322,15 +336,15 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>accountRow(b.da
 $('form').onsubmit=e=>{
   e.preventDefault();if(busy)return;
   work('저장하는 중…',async()=>{
-    const now={hero,photos,infoImage,mapImage};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of LINES)now[k]=readLines(k);for(const k of ACC)now[k]=readAccounts(k);
+    const now={hero,photos,infoImage,mapImage,snapPicA:snapPics[0],snapPicB:snapPics[1],snapPicC:snapPics[2]};for(const k of TEXT)now[k]=$(k).value.trim();for(const k of LINES)now[k]=readLines(k);for(const k of ACC)now[k]=readAccounts(k);
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     // jsonb는 키 순서를 보장하지 않으므로 계좌는 값만 뽑아 비교
     const norm=(k,v)=>ACC.includes(k)?(v||[]).map(a=>[a.name,a.bank,a.number]):v??'';
     const patch=Object.fromEntries(Object.entries(now).filter(([k,v])=>!same(norm(k,v),norm(k,saved[k]))));
     if(!Object.keys(patch).length)return status('바뀐 내용이 없습니다.');
-    const before=[saved.hero,saved.infoImage,saved.mapImage,...(saved.photos||[])];
+    const before=[saved.hero,saved.infoImage,saved.mapImage,saved.snapPicA,saved.snapPicB,saved.snapPicC,...(saved.photos||[])];
     fill(await rpc('wedding_site_save',{p_patch:patch}));
-    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&u!==infoImage&&u!==mapImage&&!photos.includes(u)).flatMap(u=>[u,u.replace(/\.jpg$/,'-t.jpg')]);
+    const gone=before.filter(u=>u?.startsWith(PUBLIC)&&u!==hero&&u!==infoImage&&u!==mapImage&&!snapPics.includes(u)&&!photos.includes(u)).flatMap(u=>[u,u.replace(/\.jpg$/,'-t.jpg')]);
     await Promise.allSettled(gone.map(u=>api('/storage/v1/object/wedding/'+u.slice(PUBLIC.length),{method:'DELETE'})));
     status('저장했습니다. 청첩장에 바로 반영됩니다.');
   });
